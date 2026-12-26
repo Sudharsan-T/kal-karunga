@@ -1,0 +1,231 @@
+from __future__ import annotations
+
+import re
+from datetime import datetime, timedelta
+from typing import Any
+
+# Simple word maps for English, Hinglish, and Tanglish spoken numbers (1 to 12)
+NUMBER_WORDS: dict[str, int] = {
+    # English
+    "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6,
+    "seven": 7, "eight": 8, "nine": 9, "ten": 10, "eleven": 11, "twelve": 12,
+    # Hinglish
+    "ek": 1, "do": 2, "teen": 3, "char": 4, "chaar": 4, "paanch": 5, "panch": 5,
+    "chhe": 6, "chhah": 6, "che": 6, "saat": 7, "sat": 7, "aath": 8, "ath": 8,
+    "nau": 9, "das": 10, "gyarah": 11, "barah": 12,
+    # Hindi script
+    "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पांच": 5, "पाँच": 5,
+    "छह": 6, "छे": 6, "सात": 7, "आठ": 8, "नौ": 9, "दस": 10, "ग्यारह": 11, "बारह": 12,
+    # Tanglish
+    "onnu": 1, "oru": 1, "rendu": 2, "moonu": 3, "naalu": 4, "nalu": 4,
+    "anju": 5, "aaru": 6, "aru": 6, "ezhu": 7, "ettu": 8, "ombodhu": 9,
+    "onbadhu": 9, "pathu": 10, "pathinonnu": 11, "pannendu": 12,
+    # Tamil script
+    "ஒன்று": 1, "ஒரு": 1, "ரெண்டு": 2, "இரண்டு": 2, "மூணு": 3, "மூன்று": 3,
+    "நாலு": 4, "நான்கு": 4, "அஞ்சு": 5, "ஐந்து": 5, "ஆறு": 6, "ஏழு": 7,
+    "எட்டு": 8, "ஒன்பது": 9, "பத்து": 10, "பதினொன்று": 11, "பன்னிரண்டு": 12,
+}
+
+# Normalize Devanagari and Tamil digits to ASCII digits
+_DIGIT_MAP = str.maketrans(
+    "०१२३४५६७८९௦௧௨௩௪௫௬௭௮௯",
+    "01234567890123456789",
+)
+
+# Phrases that negate "kal" / "naalaikku" (for example "kal nahi" means "not tomorrow")
+_NEGATED_TOMORROW = re.compile(
+    r"(?:\b(?:kal|naalaikku|nalaikku|naalaiku|nalaiku|tomorrow)\s+(?:nahi|nahin|na|illa|illai|not)\b"
+    r"|कल\s+नहीं|நாளைக்கு\s+இல்ல)",
+    re.IGNORECASE,
+)
+
+_TOMORROW_WORDS = re.compile(
+    r"(?:\b(?:tomorrow|tmrw|tmr|kal|naalaikku|nalaikku|naalaiku|nalaiku|naalai|nalai)\b|कल|நாளைக்கு|நாளை)",
+    re.IGNORECASE,
+)
+
+_TODAY_WORDS = re.compile(
+    r"(?:\b(?:today|aaj|aj|innikku|inikku|innaikku|indru)\b|आज|இன்னைக்கு|இன்று)",
+    re.IGNORECASE,
+)
+
+_MORNING_WORDS = re.compile(
+    r"(?:\b(?:morning|subah|suba|kaalai|kalai)\b|सुबह|காலை)",
+    re.IGNORECASE,
+)
+
+_EVENING_WORDS = re.compile(
+    r"(?:\b(?:evening|shaam|sham|saayangaalam|sayangaalam|saayangalam|maalai|malai)\b|शाम|சாயங்காலம்|மாலை)",
+    re.IGNORECASE,
+)
+
+_NIGHT_WORDS = re.compile(
+    r"(?:\b(?:night|raat|rat|iravu)\b|रात|இரவு)",
+    re.IGNORECASE,
+)
+
+_TIME_MARKERS = r"(?:am|pm|a\.m\.|p\.m\.|baje|bj|manikku|maniku|mani|बजे|மணிக்கு|மணி)"
+
+_DIGIT_COLON_TIME = re.compile(
+    r"(?<!\d)(\d{1,2})\s*[:.]\s*(\d{2})(?:\s*(am|pm|a\.m\.|p\.m\.))?(?!\d)",
+    re.IGNORECASE,
+)
+
+_DIGIT_MARKER_TIME = re.compile(
+    rf"(?<!\d)(\d{{1,2}})\s*({_TIME_MARKERS})(?!\w)",
+    re.IGNORECASE,
+)
+
+_WORD_NAMES_ALT = "|".join(sorted((re.escape(w) for w in NUMBER_WORDS), key=len, reverse=True))
+_WORD_MARKER_TIME = re.compile(
+    rf"(?<![\w\u0900-\u097f\u0b80-\u0bff])({_WORD_NAMES_ALT})\s*({_TIME_MARKERS})(?![\w\u0900-\u097f\u0b80-\u0bff])",
+    re.IGNORECASE,
+)
+
+
+def _normalize_text(text: str) -> str:
+    return text.translate(_DIGIT_MAP).strip()
+
+
+def _parse_clock_time(text: str) -> tuple[int, int, str | None, str] | None:
+    """Return (hour, minute, meridiem_or_none, matched_phrase) if a clock time is found."""
+    m = _DIGIT_COLON_TIME.search(text)
+    if m:
+        hour = int(m.group(1))
+        minute = int(m.group(2))
+        raw_ampm = (m.group(3) or "").lower().replace(".", "")
+        if 0 <= hour <= 23 and 0 <= minute <= 59:
+            ampm = raw_ampm if raw_ampm in ("am", "pm") else None
+            return hour, minute, ampm, m.group(0).strip()
+
+    m = _DIGIT_MARKER_TIME.search(text)
+    if m:
+        hour = int(m.group(1))
+        marker = m.group(2).lower().replace(".", "")
+        if 0 <= hour <= 23:
+            ampm = marker if marker in ("am", "pm") else None
+            return hour, 0, ampm, m.group(0).strip()
+
+    m = _WORD_MARKER_TIME.search(text)
+    if m:
+        word = m.group(1).lower()
+        marker = m.group(2).lower().replace(".", "")
+        hour = NUMBER_WORDS.get(word)
+        if hour is not None:
+            ampm = marker if marker in ("am", "pm") else None
+            return hour, 0, ampm, m.group(0).strip()
+
+    return None
+
+
+def _apply_period_to_hour(hour: int, ampm: str | None, period: str | None) -> int:
+    if ampm == "am":
+        return 0 if hour == 12 else hour
+    if ampm == "pm":
+        return 12 if hour == 12 else hour + 12
+    if hour >= 13 or hour == 0:
+        return hour
+
+    if period == "morning":
+        return 12 if hour == 12 else hour
+    if period == "evening":
+        return 12 if hour == 12 else hour + 12
+    if period == "night":
+        if 5 <= hour <= 11:
+            return hour + 12
+        return 0 if hour == 12 else hour
+
+    # No explicit am/pm and no period word.
+    # Hours 1 to 7 usually mean afternoon or evening when people talk about tasks.
+    if 1 <= hour <= 7:
+        return hour + 12
+    return hour
+
+
+def parse_time_words(text: str, now: datetime | None = None) -> dict[str, Any]:
+    """Read simple day, part of day, and clock words from English, Hinglish, or Tanglish."""
+    if not text or not text.strip():
+        return {"found": False, "due_at": None, "note": ""}
+
+    if now is None:
+        now = datetime.now()
+    base = now.replace(second=0, microsecond=0)
+
+    cleaned = _normalize_text(text)
+    cleaned_for_day = _NEGATED_TOMORROW.sub(" ", cleaned)
+
+    day_kind: str | None = None
+    day_phrase = ""
+    m_tmr = _TOMORROW_WORDS.search(cleaned_for_day)
+    m_tod = _TODAY_WORDS.search(cleaned_for_day)
+    if m_tmr:
+        day_kind = "tomorrow"
+        day_phrase = m_tmr.group(0).strip()
+    elif m_tod:
+        day_kind = "today"
+        day_phrase = m_tod.group(0).strip()
+
+    period: str | None = None
+    period_phrase = ""
+    m_eve = _EVENING_WORDS.search(cleaned)
+    m_mor = _MORNING_WORDS.search(cleaned)
+    m_nig = _NIGHT_WORDS.search(cleaned)
+    if m_mor:
+        period = "morning"
+        period_phrase = m_mor.group(0).strip()
+    elif m_eve:
+        period = "evening"
+        period_phrase = m_eve.group(0).strip()
+    elif m_nig:
+        period = "night"
+        period_phrase = m_nig.group(0).strip()
+
+    clock = _parse_clock_time(cleaned)
+
+    if not day_kind and not period and not clock:
+        return {"found": False, "due_at": None, "note": ""}
+
+    if clock:
+        raw_hour, minute, ampm, clock_phrase = clock
+        hour = _apply_period_to_hour(raw_hour, ampm, period)
+    elif period == "morning":
+        hour, minute, clock_phrase = 9, 0, ""
+    elif period == "evening":
+        hour, minute, clock_phrase = 18, 0, ""
+    elif period == "night":
+        hour, minute, clock_phrase = 21, 0, ""
+    else:
+        # Only a day word was said (tomorrow or today). Use 9 AM as a sensible default.
+        hour, minute, clock_phrase = 9, 0, ""
+
+    target_date = base.date() + timedelta(days=1) if day_kind == "tomorrow" else base.date()
+    candidate = datetime(target_date.year, target_date.month, target_date.day, hour, minute)
+
+    moved_to_tomorrow = False
+    passed_today = False
+    if candidate <= base:
+        if day_kind is None:
+            candidate = candidate + timedelta(days=1)
+            moved_to_tomorrow = True
+        elif day_kind == "today":
+            passed_today = True
+
+    heard_parts = [p for p in (day_phrase, period_phrase, clock_phrase) if p]
+    heard = " ".join(heard_parts)
+
+    if passed_today:
+        note = f"I heard {heard}. That time passed today. You can change it."
+    elif moved_to_tomorrow:
+        note = f"I heard {heard}. That time passed today, so I picked tomorrow. You can change it."
+    else:
+        note = f"I heard {heard}. Time is set. You can change it."
+
+    return {
+        "found": True,
+        "due_at": candidate.strftime("%Y-%m-%dT%H:%M"),
+        "note": note,
+        "day": day_kind or ("tomorrow" if moved_to_tomorrow else "today"),
+        "period": period,
+        "moved_to_tomorrow": moved_to_tomorrow,
+        "passed_today": passed_today,
+    }

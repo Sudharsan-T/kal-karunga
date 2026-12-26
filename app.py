@@ -17,6 +17,8 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
+from time_words import parse_time_words
+
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_INDEX = BASE_DIR / "static" / "index.html"
 DATA_DIR = BASE_DIR / "data"
@@ -35,8 +37,18 @@ app = FastAPI(title="Kal Karunga", description="Stop procrastinating with Sarvam
 
 class TaskCreate(BaseModel):
     text: str = Field(..., min_length=1, max_length=300)
-    due_at: str = Field(..., description="Local ISO datetime from datetime-local input")
+    due_at: str = Field(..., description="Local time for the task")
     language_code: str | None = Field(default="hi-IN")
+
+
+class TimeParseRequest(BaseModel):
+    text: str = Field(default="", max_length=500)
+
+
+def format_due_iso(dt: datetime) -> str:
+    if dt.second != 0:
+        return dt.strftime("%Y-%m-%dT%H:%M:%S")
+    return dt.strftime("%Y-%m-%dT%H:%M")
 
 
 def get_sarvam_api_key() -> str | None:
@@ -142,6 +154,11 @@ async def config() -> dict[str, bool]:
     return {"sarvam_configured": get_sarvam_api_key() is not None}
 
 
+@app.post("/api/parse-time")
+async def parse_time(body: TimeParseRequest) -> dict[str, Any]:
+    return parse_time_words(body.text)
+
+
 @app.post("/api/transcribe")
 async def transcribe(file: UploadFile = File(...)) -> JSONResponse:
     api_key = get_sarvam_api_key()
@@ -224,7 +241,7 @@ async def create_task(body: TaskCreate) -> dict[str, Any]:
         raise HTTPException(status_code=400, detail="Task text cannot be empty.")
 
     due_dt = parse_due_datetime(body.due_at)
-    due_iso = due_dt.strftime("%Y-%m-%dT%H:%M")
+    due_iso = format_due_iso(due_dt)
     now_iso = datetime.now().isoformat(timespec="seconds")
 
     task = {
@@ -266,8 +283,10 @@ async def snooze_task(task_id: str) -> dict[str, Any]:
         for task in tasks:
             if task.get("id") == task_id:
                 current_due = parse_due_datetime(task["due_at"])
-                new_due = current_due + timedelta(minutes=10)
-                task["due_at"] = new_due.strftime("%Y-%m-%dT%H:%M")
+                now = datetime.now().replace(microsecond=0)
+                base_due = current_due if current_due > now else now
+                new_due = base_due + timedelta(minutes=10)
+                task["due_at"] = format_due_iso(new_due)
                 task["done"] = False
                 task["snooze_count"] = int(task.get("snooze_count", 0)) + 1
                 task["updated_at"] = datetime.now().isoformat(timespec="seconds")

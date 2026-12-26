@@ -9,27 +9,34 @@
         --bg: #f6f3ee;
         --card: #ffffff;
         --ink: #1d1b18;
-        --muted: #6b645c;
-        --border: #e2dbd0;
+        --muted: #665f56;
+        --border: #dfd7cb;
         --accent: #d9480f;
         --accent-hover: #b83b0a;
         --accent-soft: #fff0e8;
-        --done: #2b7a4b;
+        --accent-line: #f3c6b1;
+        --done: #246b42;
         --done-soft: #e9f6ee;
         --warn-bg: #fff7e6;
-        --warn-border: #f0cf85;
-        --warn-ink: #6e4e00;
+        --warn-border: #edd08c;
+        --warn-ink: #644700;
         --err-bg: #fff0f0;
-        --err-border: #f1b5b5;
-        --err-ink: #8f1d1d;
+        --err-border: #f0b8b8;
+        --err-ink: #8a1d1d;
       }
 
       * {
         box-sizing: border-box;
       }
 
+      html,
       body {
         margin: 0;
+        padding: 0;
+        overflow-x: hidden;
+      }
+
+      body {
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         background: var(--bg);
         color: var(--ink);
@@ -37,40 +44,53 @@
       }
 
       main {
+        width: 100%;
         max-width: 640px;
         margin: 0 auto;
-        padding: 36px 20px 64px;
+        padding: 28px 16px 56px;
+      }
+
+      @media (min-width: 640px) {
+        main {
+          padding: 40px 24px 68px;
+        }
       }
 
       header {
-        margin-bottom: 24px;
+        margin-bottom: 22px;
       }
 
       h1 {
         margin: 0;
-        font-size: 2rem;
+        font-size: clamp(1.75rem, 5vw, 2.2rem);
         letter-spacing: -0.02em;
       }
 
       .subtitle {
         margin: 6px 0 0;
         color: var(--muted);
-        font-size: 0.98rem;
+        font-size: 1rem;
       }
 
       .card {
         background: var(--card);
         border: 1px solid var(--border);
-        border-radius: 14px;
-        padding: 20px;
-        box-shadow: 0 2px 10px rgba(29, 27, 24, 0.04);
+        border-radius: 16px;
+        padding: 18px;
+        box-shadow: 0 2px 12px rgba(29, 27, 24, 0.04);
+      }
+
+      @media (min-width: 640px) {
+        .card {
+          padding: 24px;
+        }
       }
 
       .banner {
         margin-bottom: 16px;
-        padding: 10px 14px;
-        border-radius: 10px;
-        font-size: 0.9rem;
+        padding: 12px 14px;
+        border-radius: 12px;
+        font-size: 0.94rem;
         background: var(--warn-bg);
         border: 1px solid var(--warn-border);
         color: var(--warn-ink);
@@ -80,20 +100,23 @@
         display: flex;
         align-items: center;
         gap: 12px;
-        margin-bottom: 16px;
+        margin-bottom: 18px;
         flex-wrap: wrap;
       }
 
       button {
         font: inherit;
         cursor: pointer;
-        border-radius: 10px;
+        border-radius: 12px;
         border: 1px solid var(--border);
         background: #fff;
         color: var(--ink);
-        padding: 9px 14px;
+        min-height: 46px;
+        padding: 10px 16px;
         font-weight: 600;
+        font-size: 0.96rem;
         transition: background 0.15s ease, border-color 0.15s ease, transform 0.05s ease;
+        -webkit-tap-highlight-color: transparent;
       }
 
       button:active:not(:disabled) {
@@ -109,9 +132,12 @@
         background: var(--accent);
         color: #fff;
         border-color: var(--accent);
+        min-height: 48px;
+        padding: 11px 20px;
         display: inline-flex;
         align-items: center;
-        gap: 8px;
+        justify-content: center;
+        gap: 9px;
       }
 
       .btn-record:hover:not(:disabled) {
@@ -124,10 +150,11 @@
       }
 
       .dot {
-        width: 9px;
-        height: 9px;
+        width: 10px;
+        height: 10px;
         border-radius: 50%;
         background: #fff;
+        flex-shrink: 0;
       }
 
       .btn-record.recording .dot {
@@ -141,13 +168,13 @@
       }
 
       .rec-hint {
-        font-size: 0.88rem;
+        font-size: 0.92rem;
         color: var(--muted);
       }
 
       label {
         display: block;
-        font-size: 0.84rem;
+        font-size: 0.88rem;
         font-weight: 600;
         color: var(--muted);
         margin-bottom: 6px;
@@ -157,43 +184,54 @@
       input[type="datetime-local"],
       select {
         width: 100%;
+        min-height: 48px;
         font: inherit;
-        padding: 10px 12px;
+        font-size: 1rem;
+        padding: 11px 13px;
         border: 1px solid var(--border);
-        border-radius: 10px;
+        border-radius: 12px;
         background: #fff;
         color: var(--ink);
       }
 
       input:focus,
       select:focus {
-        outline: 2px solid rgba(217, 72, 15, 0.25);
+        outline: 2px solid rgba(217, 72, 15, 0.22);
         border-color: var(--accent);
       }
 
       .field {
-        margin-bottom: 14px;
+        margin-bottom: 16px;
       }
 
       .row {
         display: grid;
-        grid-template-columns: 1fr 165px;
+        grid-template-columns: 1fr 150px;
         gap: 12px;
-        margin-bottom: 16px;
       }
 
-      @media (max-width: 520px) {
-        .row {
-          grid-template-columns: 1fr;
-        }
+      .time-hint {
+        margin: 8px 0 0;
+        padding: 9px 12px;
+        border-radius: 10px;
+        font-size: 0.9rem;
+        background: var(--accent-soft);
+        border: 1px solid var(--accent-line);
+        color: #7c2a09;
+      }
+
+      .form-footer {
+        margin-top: 18px;
       }
 
       .btn-primary {
         width: 100%;
+        min-height: 50px;
         background: var(--ink);
         color: #fff;
         border-color: var(--ink);
-        padding: 11px 16px;
+        padding: 12px 18px;
+        font-size: 1rem;
       }
 
       .btn-primary:hover:not(:disabled) {
@@ -201,11 +239,12 @@
       }
 
       .status {
-        margin-top: 12px;
-        padding: 10px 12px;
-        border-radius: 10px;
-        font-size: 0.9rem;
+        margin-top: 14px;
+        padding: 11px 13px;
+        border-radius: 12px;
+        font-size: 0.94rem;
         display: none;
+        word-break: break-word;
       }
 
       .status.show {
@@ -214,7 +253,7 @@
 
       .status.info {
         background: var(--accent-soft);
-        border: 1px solid #f4cbb8;
+        border: 1px solid var(--accent-line);
         color: #7c2a09;
       }
 
@@ -232,7 +271,7 @@
 
       .section-title {
         margin: 28px 0 12px;
-        font-size: 0.85rem;
+        font-size: 0.86rem;
         text-transform: uppercase;
         letter-spacing: 0.06em;
         color: var(--muted);
@@ -241,27 +280,37 @@
       .task-list {
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        gap: 12px;
       }
 
       .empty {
         text-align: center;
         color: var(--muted);
-        padding: 26px 16px;
+        padding: 28px 16px;
         border: 1px dashed var(--border);
-        border-radius: 12px;
-        font-size: 0.94rem;
+        border-radius: 14px;
+        font-size: 0.96rem;
       }
 
       .task {
         background: var(--card);
         border: 1px solid var(--border);
-        border-radius: 12px;
-        padding: 14px 16px;
+        border-radius: 14px;
+        padding: 16px;
+        transition: border-color 0.2s ease, background 0.2s ease;
+      }
+
+      .task.is-due {
+        border-color: var(--accent);
+        background: #fffaf7;
+      }
+
+      .task.is-blocked {
+        cursor: pointer;
       }
 
       .task.is-done {
-        opacity: 0.65;
+        opacity: 0.68;
       }
 
       .task-top {
@@ -273,8 +322,10 @@
 
       .task-text {
         font-weight: 600;
-        font-size: 1rem;
+        font-size: 1.04rem;
+        line-height: 1.4;
         word-break: break-word;
+        overflow-wrap: anywhere;
       }
 
       .task.is-done .task-text {
@@ -284,32 +335,55 @@
 
       .badge {
         flex-shrink: 0;
-        font-size: 0.72rem;
+        font-size: 0.76rem;
         font-weight: 700;
-        padding: 3px 8px;
+        padding: 4px 10px;
         border-radius: 999px;
+        letter-spacing: 0.02em;
+        white-space: nowrap;
+      }
+
+      .badge-done {
         background: var(--done-soft);
         color: var(--done);
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
+      }
+
+      .badge-due {
+        background: var(--accent);
+        color: #fff;
       }
 
       .task-meta {
-        margin-top: 4px;
-        font-size: 0.84rem;
+        margin-top: 6px;
+        font-size: 0.9rem;
         color: var(--muted);
+        word-break: break-word;
+      }
+
+      .blocked-note {
+        margin-top: 10px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        font-size: 0.9rem;
+        background: var(--accent-soft);
+        border: 1px solid var(--accent-line);
+        color: #7c2a09;
+        word-break: break-word;
       }
 
       .task-actions {
         display: flex;
-        gap: 8px;
-        margin-top: 12px;
+        gap: 10px;
+        margin-top: 14px;
         flex-wrap: wrap;
       }
 
       .task-actions button {
-        padding: 6px 12px;
-        font-size: 0.86rem;
+        flex: 1 1 auto;
+        min-width: 96px;
+        min-height: 44px;
+        padding: 9px 14px;
+        font-size: 0.94rem;
       }
 
       .btn-nudge {
@@ -330,13 +404,46 @@
       .btn-done:hover:not(:disabled) {
         background: var(--done-soft);
       }
+
+      @media (max-width: 480px) {
+        main {
+          padding: 20px 14px 48px;
+        }
+
+        .card {
+          padding: 16px;
+        }
+
+        .row {
+          grid-template-columns: 1fr;
+        }
+
+        .btn-record {
+          width: 100%;
+        }
+
+        .rec-hint {
+          width: 100%;
+          text-align: center;
+        }
+
+        .task-actions {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 10px;
+        }
+
+        .task-actions .btn-nudge {
+          grid-column: 1 / -1;
+        }
+      }
     </style>
   </head>
   <body>
     <main>
       <header>
         <h1>Kal Karunga</h1>
-        <p class="subtitle">Speak it in Hinglish or Tanglish. Save it. Get nudged now.</p>
+        <p class="subtitle">Speak it in Hinglish or Tanglish. Save it. Hear it when it is time.</p>
       </header>
 
       <div id="keyBanner" class="banner" hidden>
@@ -358,7 +465,7 @@
             <input
               id="taskText"
               type="text"
-              placeholder="e.g. Gym jana hai, ya assignment submit pannanum"
+              placeholder="e.g. Kal shaam gym jana hai"
               maxlength="300"
               required
             />
@@ -367,10 +474,10 @@
           <div class="row">
             <div>
               <label for="dueAt">Due time</label>
-              <input id="dueAt" type="datetime-local" required />
+              <input id="dueAt" type="datetime-local" step="1" required />
             </div>
             <div>
-              <label for="langCode">Nudge language</label>
+              <label for="langCode">Reminder language</label>
               <select id="langCode">
                 <option value="hi-IN">Hinglish</option>
                 <option value="ta-IN">Tanglish</option>
@@ -378,7 +485,11 @@
             </div>
           </div>
 
-          <button type="submit" id="saveBtn" class="btn-primary">Save &amp; Play Nudge</button>
+          <p id="timeHint" class="time-hint" hidden></p>
+
+          <div class="form-footer">
+            <button type="submit" id="saveBtn" class="btn-primary">Save &amp; Play Nudge</button>
+          </div>
         </form>
 
         <div id="statusBox" class="status" role="status" aria-live="polite"></div>
@@ -399,10 +510,16 @@
       const dueAt = document.getElementById("dueAt");
       const langCode = document.getElementById("langCode");
       const saveBtn = document.getElementById("saveBtn");
+      const timeHint = document.getElementById("timeHint");
       const statusBox = document.getElementById("statusBox");
       const taskList = document.getElementById("taskList");
       const keyBanner = document.getElementById("keyBanner");
 
+      const pageLoadedAt = Date.now();
+      const spokenKeys = new Set();
+      const blockedReminders = new Map();
+
+      let currentTasks = [];
       let mediaRecorder = null;
       let mediaStream = null;
       let audioChunks = [];
@@ -410,12 +527,36 @@
       let recordStartMs = 0;
       let activeAudio = null;
       let activeAudioUrl = null;
+      let activeAudioTaskId = null;
+      let parseTimer = null;
+      let parseSeq = 0;
+
+      function dueKey(task) {
+        return `${task.id}|${task.due_at}`;
+      }
+
+      function parseLocalDueMs(iso) {
+        if (!iso) return NaN;
+        const d = new Date(iso);
+        return d.getTime();
+      }
 
       function setDefaultDueTime() {
         const d = new Date(Date.now() + 30 * 60 * 1000);
         d.setMinutes(Math.ceil(d.getMinutes() / 5) * 5, 0, 0);
         const pad = (n) => String(n).padStart(2, "0");
         dueAt.value = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        hideTimeHint();
+      }
+
+      function showTimeHint(message) {
+        timeHint.textContent = message;
+        timeHint.hidden = false;
+      }
+
+      function hideTimeHint() {
+        timeHint.hidden = true;
+        timeHint.textContent = "";
       }
 
       function showStatus(message, kind = "info") {
@@ -437,6 +578,33 @@
           hour: "numeric",
           minute: "2-digit",
         });
+      }
+
+      async function detectTimeWords(text) {
+        const seq = ++parseSeq;
+        const cleaned = (text || "").trim();
+        if (!cleaned) {
+          hideTimeHint();
+          return;
+        }
+        try {
+          const res = await fetch("/api/parse-time", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: cleaned }),
+          });
+          if (!res.ok || seq !== parseSeq) return;
+          const data = await res.json();
+          if (seq !== parseSeq) return;
+          if (data.found && data.due_at) {
+            dueAt.value = data.due_at;
+            showTimeHint(data.note || "Time is set. You can change it.");
+          } else {
+            hideTimeHint();
+          }
+        } catch {
+          // Leave due time as it is if check fails
+        }
       }
 
       function pickMimeType() {
@@ -541,6 +709,7 @@
           if (data.language_code === "ta-IN" || data.language_code === "hi-IN") {
             langCode.value = data.language_code;
           }
+          await detectTimeWords(taskText.value);
           showStatus("Got it. Check the words and time, then tap Save & Play Nudge.", "ok");
           taskText.focus();
         } catch {
@@ -548,7 +717,10 @@
         }
       }
 
-      function stopCurrentAudio() {
+      function stopCurrentAudio(onlyTaskId = null) {
+        if (onlyTaskId && activeAudioTaskId !== onlyTaskId) {
+          return;
+        }
         if (activeAudio) {
           activeAudio.pause();
           activeAudio = null;
@@ -557,11 +729,16 @@
           URL.revokeObjectURL(activeAudioUrl);
           activeAudioUrl = null;
         }
+        activeAudioTaskId = null;
       }
 
-      async function playNudge(taskId) {
+      async function playNudge(taskId, options = {}) {
+        const isAuto = Boolean(options.auto);
         stopCurrentAudio();
-        showStatus("Preparing voice reminder with Sarvam Bulbul...", "info");
+        showStatus(
+          isAuto ? "Time is up. Playing your reminder..." : "Preparing voice reminder with Sarvam Bulbul...",
+          "info"
+        );
         try {
           const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/nudge`, {
             method: "POST",
@@ -578,16 +755,21 @@
           const wavBlob = await res.blob();
           activeAudioUrl = URL.createObjectURL(wavBlob);
           activeAudio = new Audio(activeAudioUrl);
-          activeAudio.onended = () => stopCurrentAudio();
+          activeAudioTaskId = taskId;
+          activeAudio.onended = () => stopCurrentAudio(taskId);
 
           try {
             await activeAudio.play();
+            blockedReminders.delete(taskId);
+            renderTasks(currentTasks);
             showStatus(nudgeText ? `Reminder: "${nudgeText}"` : "Playing your reminder.", "ok");
           } catch {
+            blockedReminders.set(taskId, nudgeText || "Your reminder is ready.");
+            renderTasks(currentTasks);
             showStatus(
               nudgeText
-                ? `Reminder is ready. Tap Nudge again to hear it: "${nudgeText}"`
-                : "Reminder is ready. Tap Nudge again to hear it.",
+                ? `Tap the task to hear the reminder: "${nudgeText}"`
+                : "Tap the task to hear the reminder.",
               "info"
             );
           }
@@ -597,7 +779,10 @@
       }
 
       function renderTasks(tasks) {
+        currentTasks = tasks;
+        const now = Date.now();
         taskList.textContent = "";
+
         if (!tasks.length) {
           const empty = document.createElement("div");
           empty.className = "empty";
@@ -607,8 +792,23 @@
         }
 
         for (const task of tasks) {
+          const dueMs = parseLocalDueMs(task.due_at);
+          const isDue = !task.done && !Number.isNaN(dueMs) && dueMs <= now;
+          const blockedText = blockedReminders.get(task.id);
+
           const card = document.createElement("article");
-          card.className = task.done ? "task is-done" : "task";
+          let cardClass = "task";
+          if (task.done) cardClass += " is-done";
+          else if (isDue) cardClass += " is-due";
+          if (blockedText && !task.done) cardClass += " is-blocked";
+          card.className = cardClass;
+
+          if (blockedText && !task.done) {
+            card.addEventListener("click", (event) => {
+              if (event.target.closest("button")) return;
+              playNudge(task.id);
+            });
+          }
 
           const top = document.createElement("div");
           top.className = "task-top";
@@ -620,8 +820,13 @@
 
           if (task.done) {
             const badge = document.createElement("span");
-            badge.className = "badge";
+            badge.className = "badge badge-done";
             badge.textContent = "Done";
+            top.appendChild(badge);
+          } else if (isDue) {
+            const badge = document.createElement("span");
+            badge.className = "badge badge-due";
+            badge.textContent = "Time is up";
             top.appendChild(badge);
           }
 
@@ -633,6 +838,13 @@
           const langLabel = task.language_code === "ta-IN" ? "Tanglish" : "Hinglish";
           meta.textContent = `Due ${formatDueDisplay(task.due_at)} · ${langLabel}${snoozed}`;
           card.appendChild(meta);
+
+          if (blockedText && !task.done) {
+            const note = document.createElement("div");
+            note.className = "blocked-note";
+            note.textContent = `Tap this task to hear the reminder. ${blockedText}`;
+            card.appendChild(note);
+          }
 
           const actions = document.createElement("div");
           actions.className = "task-actions";
@@ -675,6 +887,33 @@
         }
       }
 
+      function checkDueTasks() {
+        const now = Date.now();
+        let needsRerender = false;
+        let toSpeak = null;
+
+        for (const task of currentTasks) {
+          if (task.done) continue;
+          const dueMs = parseLocalDueMs(task.due_at);
+          if (Number.isNaN(dueMs) || dueMs > now) continue;
+
+          needsRerender = true;
+          const key = dueKey(task);
+          const recentEnough = dueMs >= pageLoadedAt - 60 * 1000;
+          if (recentEnough && !spokenKeys.has(key) && !toSpeak) {
+            spokenKeys.add(key);
+            toSpeak = task;
+          }
+        }
+
+        if (needsRerender) {
+          renderTasks(currentTasks);
+        }
+        if (toSpeak) {
+          playNudge(toSpeak.id, { auto: true });
+        }
+      }
+
       async function updateTaskAction(taskId, action) {
         try {
           const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/${action}`, {
@@ -682,18 +921,33 @@
           });
           if (!res.ok) {
             const err = await res.json().catch(() => ({}));
-            showStatus(err.detail || `Could not ${action} task.`, "error");
+            showStatus(err.detail || "Could not update the task. Try again.", "error");
             return;
           }
+          stopCurrentAudio(taskId);
+          blockedReminders.delete(taskId);
           await loadTasks();
           showStatus(
-            action === "snooze" ? "Moved ahead by 10 minutes." : "Done. Nice work.",
+            action === "snooze" ? "Moved ahead by 10 minutes. I will remind you then." : "Done. Nice work.",
             "ok"
           );
         } catch {
           showStatus("Could not update the task. Try again.", "error");
         }
       }
+
+      taskText.addEventListener("input", () => {
+        if (parseTimer) clearTimeout(parseTimer);
+        parseTimer = setTimeout(() => {
+          detectTimeWords(taskText.value);
+        }, 250);
+      });
+
+      dueAt.addEventListener("change", () => {
+        if (!timeHint.hidden) {
+          showTimeHint("Your chosen time is set.");
+        }
+      });
 
       taskForm.addEventListener("submit", async (event) => {
         event.preventDefault();
@@ -723,12 +977,17 @@
             showStatus(data.detail || "Could not save task.", "error");
             return;
           }
+          // Mark this new task as already spoken on save if it is not strictly in the future
+          const savedDueMs = parseLocalDueMs(data.due_at);
+          if (!Number.isNaN(savedDueMs) && savedDueMs <= Date.now()) {
+            spokenKeys.add(dueKey(data));
+          }
           taskText.value = "";
           setDefaultDueTime();
           await loadTasks();
           await playNudge(data.id);
         } catch {
-          showStatus("Network error while saving task.", "error");
+          showStatus("Could not save task right now. Try again.", "error");
         } finally {
           saveBtn.disabled = false;
         }
@@ -739,6 +998,8 @@
       async function init() {
         setDefaultDueTime();
         await loadTasks();
+        checkDueTasks();
+        setInterval(checkDueTasks, 3000);
         try {
           const res = await fetch("/api/config");
           if (res.ok) {
@@ -746,7 +1007,7 @@
             keyBanner.hidden = Boolean(cfg.sarvam_configured);
           }
         } catch {
-          // Ignore config check error
+          // Leave banner hidden if check fails
         }
       }
 
