@@ -340,7 +340,7 @@
       </header>
 
       <div id="keyBanner" class="banner" hidden>
-        <code>SARVAM_API_KEY</code> is not set in <code>.env</code>. Voice transcription and TTS nudges will fail until you add it locally and restart — manual typing still works.
+        Add <code>SARVAM_API_KEY</code> to your <code>.env</code> file and restart the app to turn on voice features. You can still type tasks by hand.
       </div>
 
       <section class="card">
@@ -372,8 +372,8 @@
             <div>
               <label for="langCode">Nudge language</label>
               <select id="langCode">
-                <option value="hi-IN">Hinglish (hi-IN)</option>
-                <option value="ta-IN">Tanglish (ta-IN)</option>
+                <option value="hi-IN">Hinglish</option>
+                <option value="ta-IN">Tanglish</option>
               </select>
             </div>
           </div>
@@ -472,7 +472,7 @@
         }
 
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
-          showStatus("Browser audio recording is unavailable. Type your task manually.", "error");
+          showStatus("Your browser cannot record audio here. Type your task instead.", "error");
           return;
         }
 
@@ -480,7 +480,7 @@
         try {
           mediaStream = await navigator.mediaDevices.getUserMedia({ audio: true });
         } catch {
-          showStatus("Microphone permission denied. Allow mic access or type your task manually.", "error");
+          showStatus("Please allow microphone access, or type your task instead.", "error");
           return;
         }
 
@@ -501,7 +501,7 @@
           stopActiveStream();
           recordBtn.classList.remove("recording");
           recordLabel.textContent = "Speak Task";
-          recHint.textContent = "Transcribing with Sarvam Saaras...";
+          recHint.textContent = "Listening with Sarvam Saaras...";
           recordBtn.disabled = true;
 
           const ext = actualType.includes("mp4") ? "m4a" : actualType.includes("ogg") ? "ogg" : "webm";
@@ -534,17 +534,17 @@
           });
           const data = await res.json().catch(() => ({}));
           if (!res.ok) {
-            showStatus(data.error || "Transcription failed. Type your task manually.", "error");
+            showStatus(data.error || "Could not hear that clearly. Type your task instead.", "error");
             return;
           }
           taskText.value = data.transcript || "";
           if (data.language_code === "ta-IN" || data.language_code === "hi-IN") {
             langCode.value = data.language_code;
           }
-          showStatus("Transcribed! Confirm the task and due time, then click Save & Play Nudge.", "ok");
+          showStatus("Got it. Check the words and time, then tap Save & Play Nudge.", "ok");
           taskText.focus();
         } catch {
-          showStatus("Network error while transcribing. Type your task manually.", "error");
+          showStatus("Could not reach the voice service. Type your task instead.", "error");
         }
       }
 
@@ -561,15 +561,15 @@
 
       async function playNudge(taskId) {
         stopCurrentAudio();
-        showStatus("Generating voice nudge with Sarvam Bulbul...", "info");
+        showStatus("Preparing voice reminder with Sarvam Bulbul...", "info");
         try {
           const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/nudge`, {
             method: "POST",
           });
           if (!res.ok) {
             const err = await res.json().catch(() => ({}));
-            const extra = err.nudge_text ? ` Nudge text: "${err.nudge_text}"` : "";
-            showStatus((err.error || "Voice nudge failed.") + extra, "error");
+            const extra = err.nudge_text ? ` Reminder words: "${err.nudge_text}"` : "";
+            showStatus((err.error || "Could not play the voice reminder.") + extra, "error");
             return;
           }
 
@@ -582,17 +582,17 @@
 
           try {
             await activeAudio.play();
-            showStatus(nudgeText ? `Nudge: "${nudgeText}"` : "Playing voice nudge.", "ok");
+            showStatus(nudgeText ? `Reminder: "${nudgeText}"` : "Playing your reminder.", "ok");
           } catch {
             showStatus(
               nudgeText
-                ? `Nudge ready (click Nudge again if autoplay was blocked): "${nudgeText}"`
-                : "Nudge ready — click Nudge again if browser blocked autoplay.",
+                ? `Reminder is ready. Tap Nudge again to hear it: "${nudgeText}"`
+                : "Reminder is ready. Tap Nudge again to hear it.",
               "info"
             );
           }
         } catch {
-          showStatus("Network error while generating voice nudge.", "error");
+          showStatus("Could not reach the voice service for the reminder.", "error");
         }
       }
 
@@ -687,11 +687,11 @@
           }
           await loadTasks();
           showStatus(
-            action === "snooze" ? "Snoozed by 10 minutes." : "Marked done!",
+            action === "snooze" ? "Moved ahead by 10 minutes." : "Done. Nice work.",
             "ok"
           );
         } catch {
-          showStatus(`Network error while trying to ${action} task.`, "error");
+          showStatus("Could not update the task. Try again.", "error");
         }
       }
 
