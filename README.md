@@ -1,13 +1,20 @@
 # Kal Karunga
 
-You speak a task in Tanglish or Hinglish. Sarvam hears you and writes it down. The app understands simple time words and fills in the time for you. When the time comes while the page is open, Sarvam speaks a short reminder one time. When you finish, tap Done. If you need more time, tap Snooze.
+You speak a task in Tanglish or Hinglish. Sarvam hears you and writes it down. The app understands simple time words and fills in the time for you. Pick the language you want for your reminder, and Sarvam speaks it in that language. When you finish, tap Done. If you need more time, tap Snooze.
 
 ## Sarvam products used
 
 * **Saaras** hears your speech and turns Tanglish or Hinglish into text.
-* **Bulbul** speaks a short voice reminder for each task.
+* **Mayura** changes your short reminder words into the language you pick.
+* **Bulbul** speaks the reminder out loud in that language.
 
-Reminders speak in Hinglish by default. The app switches to Tanglish when Saaras hears Tamil, when your task uses Tamil letters, or when you choose Tanglish.
+## Languages that work
+
+You can keep Hinglish or Tanglish as they are, or pick any of these ten Indian languages:
+
+Hindi, Tamil, Telugu, Kannada, Malayalam, Bengali, Marathi, Gujarati, Punjabi, and Odia.
+
+Your choice is saved with each task, and old saved tasks still load fine. If Mayura cannot turn the words into your picked language right now, the app falls back to Hinglish or Tanglish and tells you on screen so your reminder still plays.
 
 ## Time words it understands
 
@@ -15,7 +22,7 @@ You can speak or type simple words like tomorrow, kal, naalaikku, today, aaj, in
 
 ## Reminders when time comes
 
-Keep the page open and the app checks the clock every few seconds. When a task time arrives, the task shows Time is up and Sarvam speaks the reminder one time. Old tasks from before you opened the page do not shout all at once. Snooze pushes the time ahead by ten minutes and sets the reminder again. Done stops all reminders for that task. If your browser holds back sound, tap the task to hear it.
+The page must stay open for the reminder to speak on time. While it stays open, the app checks the clock every few seconds. When a task time arrives, the task shows Time is up, shows the spoken reminder words on the card, and Sarvam speaks the reminder one time. Old tasks from before you opened the page do not shout all at once. Snooze pushes the time ahead by ten minutes and sets the reminder again. Done stops all reminders for that task. If your browser holds back sound, tap the task to hear it.
 
 ## How to run it
 
@@ -35,6 +42,6 @@ Your saved tasks stay in `data/tasks.json` on your computer. That file is kept o
 ## How to try it
 
 1. Tap **Speak Task**, say what you need to do with a time word like kal shaam or naalaikku kaalai, and stop.
-2. Saaras fills in the task box and the app picks the due time for you. Fix any word or time if needed. You can also type the task by hand.
-3. Tap **Save & Play Nudge**. The app saves your task and Bulbul speaks a reminder right away.
+2. Saaras fills in the task box and the app picks the due time. Choose a reminder language like Tamil, Telugu, Bengali, or Malayalam. You can also type the task by hand.
+3. Tap **Save & Play Nudge**. Mayura changes the reminder words into your language, the words appear on the task card, and Bulbul speaks them right away.
 4. Keep the page open to hear the reminder speak on its own when the time comes. Tap **Nudge** to hear it again, **Snooze +10m** to push it ten minutes ahead, or **Done** when you finish.

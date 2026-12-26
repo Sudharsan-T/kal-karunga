@@ -206,7 +206,7 @@
 
       .row {
         display: grid;
-        grid-template-columns: 1fr 150px;
+        grid-template-columns: 1fr 165px;
         gap: 12px;
       }
 
@@ -360,6 +360,30 @@
         word-break: break-word;
       }
 
+      .reminder-words {
+        margin-top: 10px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        font-size: 0.92rem;
+        line-height: 1.45;
+        background: #f5f2ec;
+        border: 1px solid var(--border);
+        color: var(--ink);
+        word-break: break-word;
+        overflow-wrap: anywhere;
+      }
+
+      .fallback-note {
+        margin-top: 8px;
+        padding: 8px 11px;
+        border-radius: 10px;
+        font-size: 0.86rem;
+        background: var(--warn-bg);
+        border: 1px solid var(--warn-border);
+        color: var(--warn-ink);
+        word-break: break-word;
+      }
+
       .blocked-note {
         margin-top: 10px;
         padding: 10px 12px;
@@ -443,7 +467,7 @@
     <main>
       <header>
         <h1>Kal Karunga</h1>
-        <p class="subtitle">Speak it in Hinglish or Tanglish. Save it. Hear it when it is time.</p>
+        <p class="subtitle">Speak your task. Pick your language. Hear it when it is time.</p>
       </header>
 
       <div id="keyBanner" class="banner" hidden>
@@ -477,10 +501,20 @@
               <input id="dueAt" type="datetime-local" step="1" required />
             </div>
             <div>
-              <label for="langCode">Reminder language</label>
-              <select id="langCode">
-                <option value="hi-IN">Hinglish</option>
-                <option value="ta-IN">Tanglish</option>
+              <label for="reminderLanguage">Reminder language</label>
+              <select id="reminderLanguage">
+                <option value="hinglish">Hinglish</option>
+                <option value="tanglish">Tanglish</option>
+                <option value="hi">Hindi</option>
+                <option value="ta">Tamil</option>
+                <option value="te">Telugu</option>
+                <option value="kn">Kannada</option>
+                <option value="ml">Malayalam</option>
+                <option value="bn">Bengali</option>
+                <option value="mr">Marathi</option>
+                <option value="gu">Gujarati</option>
+                <option value="pa">Punjabi</option>
+                <option value="od">Odia</option>
               </select>
             </div>
           </div>
@@ -508,7 +542,7 @@
       const taskForm = document.getElementById("taskForm");
       const taskText = document.getElementById("taskText");
       const dueAt = document.getElementById("dueAt");
-      const langCode = document.getElementById("langCode");
+      const reminderLanguage = document.getElementById("reminderLanguage");
       const saveBtn = document.getElementById("saveBtn");
       const timeHint = document.getElementById("timeHint");
       const statusBox = document.getElementById("statusBox");
@@ -537,8 +571,7 @@
 
       function parseLocalDueMs(iso) {
         if (!iso) return NaN;
-        const d = new Date(iso);
-        return d.getTime();
+        return new Date(iso).getTime();
       }
 
       function setDefaultDueTime() {
@@ -706,8 +739,9 @@
             return;
           }
           taskText.value = data.transcript || "";
-          if (data.language_code === "ta-IN" || data.language_code === "hi-IN") {
-            langCode.value = data.language_code;
+          // Only switch the default choice automatically so a language the person picked stays picked
+          if (reminderLanguage.value === "hinglish" && data.language_code === "ta-IN") {
+            reminderLanguage.value = "tanglish";
           }
           await detectTimeWords(taskText.value);
           showStatus("Got it. Check the words and time, then tap Save & Play Nudge.", "ok");
@@ -732,11 +766,19 @@
         activeAudioTaskId = null;
       }
 
+      function updateTaskReminderLocally(taskId, nudgeText, fallbackNote) {
+        currentTasks = currentTasks.map((t) =>
+          t.id === taskId
+            ? { ...t, last_nudge_text: nudgeText || t.last_nudge_text, last_nudge_note: fallbackNote || "" }
+            : t
+        );
+      }
+
       async function playNudge(taskId, options = {}) {
         const isAuto = Boolean(options.auto);
         stopCurrentAudio();
         showStatus(
-          isAuto ? "Time is up. Playing your reminder..." : "Preparing voice reminder with Sarvam Bulbul...",
+          isAuto ? "Time is up. Preparing your reminder..." : "Preparing your voice reminder...",
           "info"
         );
         try {
@@ -752,6 +794,11 @@
 
           const rawNudge = res.headers.get("X-Nudge-Text");
           const nudgeText = rawNudge ? decodeURIComponent(rawNudge) : "";
+          const rawFallback = res.headers.get("X-Nudge-Fallback");
+          const fallbackNote = rawFallback ? decodeURIComponent(rawFallback) : "";
+
+          updateTaskReminderLocally(taskId, nudgeText, fallbackNote);
+
           const wavBlob = await res.blob();
           activeAudioUrl = URL.createObjectURL(wavBlob);
           activeAudio = new Audio(activeAudioUrl);
@@ -762,14 +809,19 @@
             await activeAudio.play();
             blockedReminders.delete(taskId);
             renderTasks(currentTasks);
-            showStatus(nudgeText ? `Reminder: "${nudgeText}"` : "Playing your reminder.", "ok");
+            if (fallbackNote) {
+              showStatus(`${fallbackNote} Reminder: "${nudgeText}"`, "info");
+            } else {
+              showStatus(nudgeText ? `Reminder: "${nudgeText}"` : "Playing your reminder.", "ok");
+            }
           } catch {
             blockedReminders.set(taskId, nudgeText || "Your reminder is ready.");
             renderTasks(currentTasks);
+            const prefix = fallbackNote ? `${fallbackNote} ` : "";
             showStatus(
               nudgeText
-                ? `Tap the task to hear the reminder: "${nudgeText}"`
-                : "Tap the task to hear the reminder.",
+                ? `${prefix}Tap the task to hear the reminder: "${nudgeText}"`
+                : `${prefix}Tap the task to hear the reminder.`,
               "info"
             );
           }
@@ -835,14 +887,28 @@
           const meta = document.createElement("div");
           meta.className = "task-meta";
           const snoozed = task.snooze_count > 0 ? ` · Snoozed ${task.snooze_count}x` : "";
-          const langLabel = task.language_code === "ta-IN" ? "Tanglish" : "Hinglish";
+          const langLabel = task.reminder_language_label || (task.language_code === "ta-IN" ? "Tanglish" : "Hinglish");
           meta.textContent = `Due ${formatDueDisplay(task.due_at)} · ${langLabel}${snoozed}`;
           card.appendChild(meta);
+
+          if (task.last_nudge_text) {
+            const wordsEl = document.createElement("div");
+            wordsEl.className = "reminder-words";
+            wordsEl.textContent = task.last_nudge_text;
+            card.appendChild(wordsEl);
+          }
+
+          if (task.last_nudge_note) {
+            const fallbackEl = document.createElement("div");
+            fallbackEl.className = "fallback-note";
+            fallbackEl.textContent = task.last_nudge_note;
+            card.appendChild(fallbackEl);
+          }
 
           if (blockedText && !task.done) {
             const note = document.createElement("div");
             note.className = "blocked-note";
-            note.textContent = `Tap this task to hear the reminder. ${blockedText}`;
+            note.textContent = "Tap this task to hear the reminder.";
             card.appendChild(note);
           }
 
@@ -969,7 +1035,7 @@
             body: JSON.stringify({
               text,
               due_at: dueAt.value,
-              language_code: langCode.value,
+              reminder_language: reminderLanguage.value,
             }),
           });
           const data = await res.json().catch(() => ({}));
@@ -977,7 +1043,6 @@
             showStatus(data.detail || "Could not save task.", "error");
             return;
           }
-          // Mark this new task as already spoken on save if it is not strictly in the future
           const savedDueMs = parseLocalDueMs(data.due_at);
           if (!Number.isNaN(savedDueMs) && savedDueMs <= Date.now()) {
             spokenKeys.add(dueKey(data));
