@@ -1,0 +1,1520 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="We say a task out loud and forget it later. Kal Karunga speaks it back so we do it. Try the interactive browser demo."
+    />
+    <title>Kal Karunga</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23d9480f'/%3E%3Cpath d='M32 16a9 9 0 0 0-9 9v9l-4 6v2h26v-2l-4-6v-9a9 9 0 0 0-9-9zm-4 30a4 4 0 0 0 8 0h-8z' fill='%23fff'/%3E%3C/svg%3E"
+    />
+    <style>
+      :root {
+        --bg: #f6f3ee;
+        --card: #ffffff;
+        --soft: #faf8f4;
+        --ink: #1d1b18;
+        --muted: #5d564d;
+        --border: #dfd7cb;
+        --accent: #d9480f;
+        --accent-hover: #b83b0a;
+        --accent-soft: #fff0e8;
+        --accent-line: #f3c6b1;
+        --done: #246b42;
+        --done-soft: #e9f6ee;
+        --done-line: #b9e0c9;
+        --warn-bg: #fff8e6;
+        --warn-border: #edd08c;
+        --warn-ink: #5c4100;
+        --err-bg: #fff0f0;
+        --err-border: #f0b8b8;
+        --err-ink: #8a1d1d;
+        --shadow: 0 2px 14px rgba(29, 27, 24, 0.05);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        overflow-x: hidden;
+      }
+
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      main {
+        width: 100%;
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 24px 16px 64px;
+      }
+
+      @media (min-width: 640px) {
+        main {
+          padding: 40px 24px 72px;
+        }
+      }
+
+      header {
+        margin-bottom: 18px;
+      }
+
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        margin: 0 0 10px;
+        padding: 5px 11px;
+        border-radius: 999px;
+        background: var(--accent-soft);
+        border: 1px solid var(--accent-line);
+        color: #8f2f08;
+        font-size: 0.8rem;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+      }
+
+      .eyebrow-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--accent);
+        flex-shrink: 0;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(1.9rem, 5vw, 2.5rem);
+        line-height: 1.12;
+        letter-spacing: -0.025em;
+      }
+
+      .subtitle {
+        margin: 10px 0 0;
+        color: var(--muted);
+        font-size: clamp(1rem, 2.4vw, 1.12rem);
+        max-width: 56ch;
+      }
+
+      .notice {
+        margin-bottom: 18px;
+        padding: 14px 16px;
+        border-radius: 14px;
+        background: var(--warn-bg);
+        border: 1px solid var(--warn-border);
+        color: var(--warn-ink);
+        font-size: 0.93rem;
+        line-height: 1.5;
+      }
+
+      .notice p {
+        margin: 0;
+      }
+
+      .notice-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 10px;
+      }
+
+      .notice-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 36px;
+        padding: 6px 12px;
+        border-radius: 10px;
+        background: #ffffff;
+        border: 1px solid #e0bf72;
+        color: #4f3800;
+        font-weight: 600;
+        font-size: 0.88rem;
+        text-decoration: none;
+        transition: background 0.15s ease, border-color 0.15s ease;
+      }
+
+      .notice-link:hover {
+        background: #fff3cf;
+        border-color: #c9a24c;
+      }
+
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 18px;
+        padding: 18px;
+        box-shadow: var(--shadow);
+      }
+
+      @media (min-width: 640px) {
+        .card {
+          padding: 24px;
+        }
+      }
+
+      .card-title {
+        margin: 0 0 4px;
+        font-size: 1.08rem;
+        font-weight: 700;
+      }
+
+      .card-lead {
+        margin: 0 0 14px;
+        color: var(--muted);
+        font-size: 0.93rem;
+      }
+
+      .examples-group {
+        margin-bottom: 16px;
+      }
+
+      .chips-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 8px;
+      }
+
+      @media (min-width: 560px) {
+        .chips-grid {
+          grid-template-columns: 1fr 1fr;
+          gap: 10px;
+        }
+      }
+
+      .chip {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: center;
+        width: 100%;
+        min-height: 54px;
+        padding: 10px 13px;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: var(--soft);
+        color: var(--ink);
+        text-align: left;
+        font: inherit;
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease, transform 0.05s ease;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      .chip:hover {
+        background: #fff;
+        border-color: #c7bcae;
+      }
+
+      .chip:active {
+        transform: translateY(1px);
+      }
+
+      .chip.is-active {
+        background: var(--accent-soft);
+        border-color: var(--accent);
+      }
+
+      .chip-lang {
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--accent);
+        margin-bottom: 2px;
+      }
+
+      .chip-text {
+        font-size: 0.92rem;
+        font-weight: 600;
+        line-height: 1.3;
+        color: var(--ink);
+      }
+
+      label {
+        display: block;
+        font-size: 0.88rem;
+        font-weight: 600;
+        color: var(--muted);
+        margin-bottom: 6px;
+      }
+
+      input[type="text"],
+      input[type="datetime-local"],
+      select {
+        width: 100%;
+        min-height: 48px;
+        font: inherit;
+        font-size: 1rem;
+        padding: 10px 13px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: #fff;
+        color: var(--ink);
+      }
+
+      input:focus,
+      select:focus,
+      button:focus-visible,
+      a:focus-visible {
+        outline: 2px solid rgba(217, 72, 15, 0.35);
+        outline-offset: 2px;
+      }
+
+      input:focus,
+      select:focus {
+        border-color: var(--accent);
+      }
+
+      .field {
+        margin-bottom: 14px;
+      }
+
+      .heard-box {
+        margin: 0 0 16px;
+        padding: 13px 14px;
+        border-radius: 13px;
+        background: var(--accent-soft);
+        border: 1px solid var(--accent-line);
+      }
+
+      .heard-label {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin: 0 0 4px;
+        font-size: 0.78rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #8f2f08;
+      }
+
+      .heard-pill {
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.85);
+        border: 1px solid var(--accent-line);
+        color: #7c2a09;
+        font-size: 0.72rem;
+        text-transform: none;
+        letter-spacing: 0;
+      }
+
+      .heard-phrase {
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 700;
+        color: var(--ink);
+        word-break: break-word;
+        overflow-wrap: anywhere;
+      }
+
+      .heard-detail {
+        margin: 4px 0 0;
+        font-size: 0.88rem;
+        color: #722b0d;
+      }
+
+      .row {
+        display: grid;
+        grid-template-columns: 1fr 170px;
+        gap: 12px;
+      }
+
+      @media (max-width: 520px) {
+        .row {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .form-footer {
+        margin-top: 16px;
+      }
+
+      button {
+        font: inherit;
+        cursor: pointer;
+        border-radius: 12px;
+        border: 1px solid var(--border);
+        background: #fff;
+        color: var(--ink);
+        min-height: 46px;
+        padding: 10px 16px;
+        font-weight: 600;
+        font-size: 0.96rem;
+        transition: background 0.15s ease, border-color 0.15s ease, transform 0.05s ease;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      button:active:not(:disabled) {
+        transform: translateY(1px);
+      }
+
+      button:disabled {
+        opacity: 0.55;
+        cursor: not-allowed;
+      }
+
+      .btn-primary {
+        width: 100%;
+        min-height: 50px;
+        background: var(--accent);
+        color: #fff;
+        border-color: var(--accent);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        font-size: 1rem;
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        background: var(--accent-hover);
+        border-color: var(--accent-hover);
+      }
+
+      .status {
+        margin-top: 14px;
+        padding: 11px 13px;
+        border-radius: 12px;
+        font-size: 0.92rem;
+        display: none;
+        word-break: break-word;
+      }
+
+      .status.show {
+        display: block;
+      }
+
+      .status.info {
+        background: var(--accent-soft);
+        border: 1px solid var(--accent-line);
+        color: #7c2a09;
+      }
+
+      .status.error {
+        background: var(--err-bg);
+        border: 1px solid var(--err-border);
+        color: var(--err-ink);
+      }
+
+      .status.ok {
+        background: var(--done-soft);
+        border: 1px solid var(--done-line);
+        color: #1f5c38;
+      }
+
+      .tasks-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin: 28px 0 12px;
+        flex-wrap: wrap;
+      }
+
+      .section-title {
+        margin: 0;
+        font-size: 0.9rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--muted);
+      }
+
+      .tasks-meta-right {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .task-count {
+        font-size: 0.86rem;
+        color: var(--muted);
+      }
+
+      .btn-quiet {
+        min-height: 36px;
+        padding: 6px 12px;
+        font-size: 0.84rem;
+        background: transparent;
+        color: var(--muted);
+        border-color: var(--border);
+      }
+
+      .btn-quiet:hover:not(:disabled) {
+        background: #fff;
+        color: var(--ink);
+      }
+
+      .task-list {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .empty {
+        text-align: center;
+        color: var(--muted);
+        padding: 28px 18px;
+        border: 1px dashed var(--border);
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.55);
+        font-size: 0.95rem;
+      }
+
+      .task {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 16px;
+        box-shadow: var(--shadow);
+        transition: border-color 0.2s ease, background 0.2s ease, opacity 0.2s ease;
+      }
+
+      @media (min-width: 640px) {
+        .task {
+          padding: 18px 20px;
+        }
+      }
+
+      .task.is-due {
+        border-color: var(--accent);
+        background: #fffaf7;
+      }
+
+      .task.is-done {
+        border-color: var(--done-line);
+        background: #f6fbf8;
+      }
+
+      .task-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 10px;
+      }
+
+      .task-text {
+        font-weight: 700;
+        font-size: 1.04rem;
+        line-height: 1.38;
+        word-break: break-word;
+        overflow-wrap: anywhere;
+      }
+
+      .task.is-done .task-text {
+        text-decoration: line-through;
+        color: var(--muted);
+      }
+
+      .badge {
+        flex-shrink: 0;
+        font-size: 0.76rem;
+        font-weight: 700;
+        padding: 4px 10px;
+        border-radius: 999px;
+        white-space: nowrap;
+      }
+
+      .badge-upcoming {
+        background: #f1ede6;
+        color: #544d44;
+      }
+
+      .badge-due {
+        background: var(--accent);
+        color: #fff;
+      }
+
+      .badge-done {
+        background: var(--done-soft);
+        color: var(--done);
+        border: 1px solid var(--done-line);
+      }
+
+      .task-meta {
+        margin-top: 6px;
+        font-size: 0.9rem;
+        color: var(--muted);
+        word-break: break-word;
+      }
+
+      .reminder-box {
+        margin-top: 10px;
+        padding: 11px 13px;
+        border-radius: 12px;
+        background: var(--soft);
+        border: 1px solid var(--border);
+      }
+
+      .reminder-box-label {
+        font-size: 0.74rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--muted);
+        margin-bottom: 3px;
+      }
+
+      .reminder-words {
+        font-size: 0.94rem;
+        line-height: 1.45;
+        color: var(--ink);
+        word-break: break-word;
+        overflow-wrap: anywhere;
+      }
+
+      .task-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 9px;
+        margin-top: 14px;
+      }
+
+      .task-actions button {
+        flex: 1 1 auto;
+        min-width: 110px;
+        min-height: 44px;
+        padding: 9px 13px;
+        font-size: 0.92rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+      }
+
+      .btn-speak {
+        border-color: var(--accent);
+        color: #a1340a;
+        background: var(--accent-soft);
+      }
+
+      .btn-speak:hover:not(:disabled) {
+        background: #ffe2d2;
+      }
+
+      .btn-snooze:hover:not(:disabled) {
+        background: var(--soft);
+        border-color: #c2b6a6;
+      }
+
+      .btn-done {
+        border-color: var(--done);
+        color: var(--done);
+        background: #fff;
+      }
+
+      .btn-done:hover:not(:disabled) {
+        background: var(--done-soft);
+      }
+
+      .btn-remove {
+        flex: 0 0 auto;
+        min-width: 84px;
+        color: var(--muted);
+      }
+
+      .btn-remove:hover:not(:disabled) {
+        background: var(--err-bg);
+        border-color: var(--err-border);
+        color: var(--err-ink);
+      }
+
+      @media (max-width: 480px) {
+        .task-actions {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 8px;
+        }
+
+        .task-actions .btn-speak {
+          grid-column: 1 / -1;
+        }
+      }
+
+      .footer-card {
+        margin-top: 28px;
+        padding: 18px;
+        border-radius: 16px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        font-size: 0.92rem;
+        color: var(--muted);
+      }
+
+      .footer-card h2 {
+        margin: 0 0 6px;
+        font-size: 1rem;
+        color: var(--ink);
+      }
+
+      .footer-card p {
+        margin: 0;
+        line-height: 1.55;
+      }
+
+      .footer-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 12px;
+      }
+
+      .footer-link {
+        display: inline-flex;
+        align-items: center;
+        min-height: 40px;
+        padding: 8px 14px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--soft);
+        color: var(--ink);
+        font-weight: 600;
+        font-size: 0.9rem;
+        text-decoration: none;
+      }
+
+      .footer-link:hover {
+        background: #fff;
+        border-color: #c2b6a6;
+      }
+
+      .footer-link.is-accent {
+        background: var(--ink);
+        border-color: var(--ink);
+        color: #fff;
+      }
+
+      .footer-link.is-accent:hover {
+        background: #35302a;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="eyebrow">
+          <span class="eyebrow-dot" aria-hidden="true"></span>
+          Browser demo
+        </p>
+        <h1>Kal Karunga</h1>
+        <p class="subtitle">
+          We say a task out loud and forget it later. Kal Karunga speaks it back so we do it.
+        </p>
+      </header>
+
+      <section class="notice" aria-label="About this browser demo">
+        <p>
+          Try the task flow right here. This page saves tasks in your browser and speaks with browser voice. It does not call Sarvam from this page. The full Sarvam voice flow runs from the repo with your own key, and the demo video shows live Sarvam.
+        </p>
+        <div class="notice-links">
+          <a
+            class="notice-link"
+            href="https://github.com/Sudharsan-T/kal-karunga/releases/tag/checkpoint-2"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Watch demo video
+          </a>
+          <a
+            class="notice-link"
+            href="https://github.com/Sudharsan-T/kal-karunga"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Open repo on GitHub
+          </a>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="tryHeading">
+        <h2 id="tryHeading" class="card-title">Pick an example or type your own</h2>
+        <p class="card-lead">
+          Tap a Tanglish or Hinglish phrase below, or type a task with simple time words like kal, naalaiku, subah, kaalai, shaam, maalai, or 6pm.
+        </p>
+
+        <div class="examples-group" role="group" aria-label="Example phrases">
+          <div id="exampleChips" class="chips-grid"></div>
+        </div>
+
+        <form id="taskForm" novalidate>
+          <div class="field">
+            <label for="taskText">What do you need to do?</label>
+            <input
+              id="taskText"
+              type="text"
+              placeholder="Try Kal shaam 6 baje gym"
+              maxlength="300"
+              autocomplete="off"
+            />
+          </div>
+
+          <div id="heardBox" class="heard-box" aria-live="polite">
+            <div class="heard-label">
+              <span>Heard you say</span>
+              <span class="heard-pill">Demo result</span>
+            </div>
+            <p id="heardPhrase" class="heard-phrase">Pick an example or type a task above.</p>
+            <p id="heardDetail" class="heard-detail">
+              Your words and the spotted time show up here before you save.
+            </p>
+          </div>
+
+          <div class="row">
+            <div>
+              <label for="dueAt">Reminder time</label>
+              <input id="dueAt" type="datetime-local" required />
+            </div>
+            <div>
+              <label for="reminderLanguage">Reminder style</label>
+              <select id="reminderLanguage">
+                <option value="hinglish">Hinglish</option>
+                <option value="tanglish">Tanglish</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-footer">
+            <button type="submit" id="saveBtn" class="btn-primary">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+              </svg>
+              Save task and hear reminder
+            </button>
+          </div>
+        </form>
+
+        <div id="statusBox" class="status" role="status" aria-live="polite"></div>
+      </section>
+
+      <div class="tasks-head">
+        <h2 class="section-title">Saved tasks</h2>
+        <div class="tasks-meta-right">
+          <span id="taskCount" class="task-count">0 saved</span>
+          <button type="button" id="clearDoneBtn" class="btn-quiet" hidden>Clear done</button>
+        </div>
+      </div>
+
+      <div id="taskList" class="task-list" aria-live="polite"></div>
+
+      <section class="footer-card" aria-label="Full version with Sarvam">
+        <h2>Full version with live Sarvam voice</h2>
+        <p>
+          Run Kal Karunga from the GitHub repo with your own Sarvam key to speak into your mic. Saaras turns your Tanglish or Hinglish speech into text, Mayura writes reminders in ten Indian languages, and Bulbul speaks them out loud.
+        </p>
+        <div class="footer-links">
+          <a
+            class="footer-link is-accent"
+            href="https://github.com/Sudharsan-T/kal-karunga/releases/tag/checkpoint-2"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Watch live Sarvam demo video
+          </a>
+          <a
+            class="footer-link"
+            href="https://github.com/Sudharsan-T/kal-karunga"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Get the repo on GitHub
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const STORAGE_KEY = "kal_karunga_demo_tasks_v1";
+
+      const EXAMPLES = [
+        { lang: "tanglish", label: "Tanglish", text: "Naalaiku kaalaila amma ku call pannanum" },
+        { lang: "hinglish", label: "Hinglish", text: "Kal subah maa ko call karna hai" },
+        { lang: "tanglish", label: "Tanglish", text: "Innikku maalai 6 manikku doctor appointment" },
+        { lang: "hinglish", label: "Hinglish", text: "Aaj shaam 6:30 gym jana hai" },
+        { lang: "tanglish", label: "Tanglish", text: "Naalaiku iravu 9 manikku tablet podanum" },
+        { lang: "hinglish", label: "Hinglish", text: "Kal raat 8 baje bijli bill bharna hai" },
+      ];
+
+      const NUMBER_WORDS = {
+        one: 1, two: 2, three: 3, four: 4, five: 5, six: 6,
+        seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+        ek: 1, do: 2, teen: 3, char: 4, chaar: 4, paanch: 5, panch: 5,
+        chhe: 6, chhah: 6, che: 6, saat: 7, sat: 7, aath: 8, ath: 8,
+        nau: 9, das: 10, gyarah: 11, barah: 12,
+        onnu: 1, oru: 1, rendu: 2, moonu: 3, naalu: 4, nalu: 4,
+        anju: 5, aaru: 6, aru: 6, ezhu: 7, ettu: 8, ombodhu: 9,
+        onbadhu: 9, pathu: 10, pathinonnu: 11, pannendu: 12,
+      };
+
+      const TANGLISH_HINTS = /\b(naalaikku|naalaiku|nalaikku|nalaiku|naalai|nalai|innikku|inikku|innaikku|indru|kaalai|kaalaila|kalai|saayangaalam|sayangaalam|maalai|malai|iravu|manikku|maniku|mani|pannanum|podanum|poganum|vaanganum|sollanum|paakkanum|amma|appa|enna|inga|anga|illa|illai|ippo)\b/i;
+      const HINGLISH_HINTS = /\b(kal|aaj|aj|subah|suba|shaam|sham|raat|rat|baje|karna|karni|jana|jaana|lena|dena|bharna|padhna|dekhna|bolna|hai|hain|nahi|nahin|maa|papa|bhai|yaar|abhi)\b/i;
+
+      const NEGATED_TOMORROW = /\b(?:kal|naalaikku|naalaiku|nalaikku|nalaiku|tomorrow)\s+(?:nahi|nahin|na|illa|illai|not)\b/gi;
+      const TOMORROW_WORDS = /\b(?:tomorrow|tmrw|tmr|kal|naalaikku|nalaikku|naalaiku|nalaiku|naalai|nalai)\b/i;
+      const TODAY_WORDS = /\b(?:today|aaj|aj|innikku|inikku|innaikku|indru)\b/i;
+      const MORNING_WORDS = /\b(?:morning|subah|suba|kaalai|kaalaila|kalai)\b/i;
+      const EVENING_WORDS = /\b(?:evening|shaam|sham|saayangaalam|sayangaalam|saayangalam|maalai|malai)\b/i;
+      const NIGHT_WORDS = /\b(?:night|raat|rat|iravu)\b/i;
+
+      const TIME_MARKER_SOURCE = "(?:am|pm|a\\.m\\.|p\\.m\\.|baje|bj|manikku|maniku|mani)";
+      const DIGIT_COLON_TIME = /(?<!\d)(\d{1,2})\s*[:.]\s*(\d{2})(?:\s*(am|pm|a\.m\.|p\.m\.))?(?!\d)/i;
+      const DIGIT_MARKER_TIME = new RegExp(`(?<!\\d)(\\d{1,2})\\s*(${TIME_MARKER_SOURCE})\\b`, "i");
+      const WORD_NAMES_ALT = Object.keys(NUMBER_WORDS).sort((a, b) => b.length - a.length).join("|");
+      const WORD_MARKER_TIME = new RegExp(`\\b(${WORD_NAMES_ALT})\\s*(${TIME_MARKER_SOURCE})\\b`, "i");
+
+      const exampleChips = document.getElementById("exampleChips");
+      const taskForm = document.getElementById("taskForm");
+      const taskText = document.getElementById("taskText");
+      const dueAt = document.getElementById("dueAt");
+      const reminderLanguage = document.getElementById("reminderLanguage");
+      const heardPhrase = document.getElementById("heardPhrase");
+      const heardDetail = document.getElementById("heardDetail");
+      const statusBox = document.getElementById("statusBox");
+      const taskList = document.getElementById("taskList");
+      const taskCount = document.getElementById("taskCount");
+      const clearDoneBtn = document.getElementById("clearDoneBtn");
+
+      let tasks = [];
+      let userPickedStyle = false;
+      let speakingTaskId = null;
+
+      function pad(n) {
+        return String(n).padStart(2, "0");
+      }
+
+      function toLocalInputValue(date) {
+        return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+      }
+
+      function defaultDueDate() {
+        const d = new Date(Date.now() + 30 * 60 * 1000);
+        d.setMinutes(Math.ceil(d.getMinutes() / 5) * 5, 0, 0);
+        return d;
+      }
+
+      function parseDueMs(iso) {
+        if (!iso) return NaN;
+        const d = new Date(iso);
+        return d.getTime();
+      }
+
+      function formatDueDisplay(iso) {
+        const d = new Date(iso);
+        if (Number.isNaN(d.getTime())) return iso;
+        const now = new Date();
+        const sameDay =
+          d.getFullYear() === now.getFullYear() &&
+          d.getMonth() === now.getMonth() &&
+          d.getDate() === now.getDate();
+        const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+        const isTomorrow =
+          d.getFullYear() === tomorrow.getFullYear() &&
+          d.getMonth() === tomorrow.getMonth() &&
+          d.getDate() === tomorrow.getDate();
+        const timeText = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        if (sameDay) return `today at ${timeText}`;
+        if (isTomorrow) return `tomorrow at ${timeText}`;
+        const dateText = d.toLocaleDateString([], { day: "numeric", month: "short" });
+        return `${dateText} at ${timeText}`;
+      }
+
+      function detectLanguageStyle(text) {
+        if (!text || !text.trim()) return null;
+        if (TANGLISH_HINTS.test(text) || /[\u0b80-\u0bff]/.test(text)) return "tanglish";
+        if (HINGLISH_HINTS.test(text) || /[\u0900-\u097f]/.test(text)) return "hinglish";
+        return null;
+      }
+
+      function parseClockTime(text) {
+        let match = DIGIT_COLON_TIME.exec(text);
+        if (match) {
+          const hour = parseInt(match[1], 10);
+          const minute = parseInt(match[2], 10);
+          const rawAmpm = (match[3] || "").toLowerCase().replace(/\./g, "");
+          if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
+            return {
+              hour,
+              minute,
+              ampm: rawAmpm === "am" || rawAmpm === "pm" ? rawAmpm : null,
+              phrase: match[0].trim(),
+            };
+          }
+        }
+
+        match = DIGIT_MARKER_TIME.exec(text);
+        if (match) {
+          const hour = parseInt(match[1], 10);
+          const marker = match[2].toLowerCase().replace(/\./g, "");
+          if (hour >= 0 && hour <= 23) {
+            return {
+              hour,
+              minute: 0,
+              ampm: marker === "am" || marker === "pm" ? marker : null,
+              phrase: match[0].trim(),
+            };
+          }
+        }
+
+        match = WORD_MARKER_TIME.exec(text);
+        if (match) {
+          const word = match[1].toLowerCase();
+          const marker = match[2].toLowerCase().replace(/\./g, "");
+          const hour = NUMBER_WORDS[word];
+          if (hour !== undefined) {
+            return {
+              hour,
+              minute: 0,
+              ampm: marker === "am" || marker === "pm" ? marker : null,
+              phrase: match[0].trim(),
+            };
+          }
+        }
+
+        return null;
+      }
+
+      function applyPeriodToHour(hour, ampm, period) {
+        if (ampm === "am") return hour === 12 ? 0 : hour;
+        if (ampm === "pm") return hour === 12 ? 12 : hour + 12;
+        if (hour >= 13 || hour === 0) return hour;
+        if (period === "morning") return hour === 12 ? 12 : hour;
+        if (period === "evening") return hour === 12 ? 12 : hour + 12;
+        if (period === "night") {
+          if (hour >= 5 && hour <= 11) return hour + 12;
+          return hour === 12 ? 0 : hour;
+        }
+        if (hour >= 1 && hour <= 7) return hour + 12;
+        return hour;
+      }
+
+      function parseTimeWords(text) {
+        const cleaned = (text || "").trim();
+        if (!cleaned) return { found: false };
+
+        const now = new Date();
+        now.setSeconds(0, 0);
+
+        const cleanedForDay = cleaned.replace(NEGATED_TOMORROW, " ");
+        let dayKind = null;
+        let dayPhrase = "";
+        const mTmr = TOMORROW_WORDS.exec(cleanedForDay);
+        const mTod = TODAY_WORDS.exec(cleanedForDay);
+        if (mTmr) {
+          dayKind = "tomorrow";
+          dayPhrase = mTmr[0].trim();
+        } else if (mTod) {
+          dayKind = "today";
+          dayPhrase = mTod[0].trim();
+        }
+
+        let period = null;
+        let periodPhrase = "";
+        const mMor = MORNING_WORDS.exec(cleaned);
+        const mEve = EVENING_WORDS.exec(cleaned);
+        const mNig = NIGHT_WORDS.exec(cleaned);
+        if (mMor) {
+          period = "morning";
+          periodPhrase = mMor[0].trim();
+        } else if (mEve) {
+          period = "evening";
+          periodPhrase = mEve[0].trim();
+        } else if (mNig) {
+          period = "night";
+          periodPhrase = mNig[0].trim();
+        }
+
+        const clock = parseClockTime(cleaned);
+        if (!dayKind && !period && !clock) {
+          return { found: false };
+        }
+
+        let hour = 9;
+        let minute = 0;
+        let clockPhrase = "";
+        if (clock) {
+          hour = applyPeriodToHour(clock.hour, clock.ampm, period);
+          minute = clock.minute;
+          clockPhrase = clock.phrase;
+        } else if (period === "evening") {
+          hour = 18;
+        } else if (period === "night") {
+          hour = 21;
+        }
+
+        const target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hour, minute, 0, 0);
+        if (dayKind === "tomorrow") {
+          target.setDate(target.getDate() + 1);
+        }
+
+        let movedToTomorrow = false;
+        let passedToday = false;
+        if (target.getTime() <= now.getTime()) {
+          if (!dayKind) {
+            target.setDate(target.getDate() + 1);
+            movedToTomorrow = true;
+          } else if (dayKind === "today") {
+            passedToday = true;
+          }
+        }
+
+        const heardParts = [dayPhrase, periodPhrase, clockPhrase].filter(Boolean);
+        return {
+          found: true,
+          dueAt: toLocalInputValue(target),
+          heardTime: heardParts.join(" "),
+          movedToTomorrow,
+          passedToday,
+        };
+      }
+
+      function buildReminderWords(text, dueIso, style) {
+        const cleanText = (text || "").trim();
+        const dueLabel = formatDueDisplay(dueIso);
+        if (style === "tanglish") {
+          return `Naalaiku illa, ippo pannanum! ${cleanText}, due ${dueLabel}. Start pannunga!`;
+        }
+        return `Arre yaar, kal nahi, abhi karna hai! ${cleanText}, due ${dueLabel}. Chalo shuru karo!`;
+      }
+
+      function showStatus(message, kind = "info") {
+        statusBox.textContent = message;
+        statusBox.className = `status show ${kind}`;
+      }
+
+      function updateActiveChip(currentText) {
+        const normalized = currentText.trim().toLowerCase();
+        const buttons = exampleChips.querySelectorAll(".chip");
+        buttons.forEach((btn) => {
+          const isMatch = btn.dataset.text.trim().toLowerCase() === normalized && normalized.length > 0;
+          btn.classList.toggle("is-active", isMatch);
+          btn.setAttribute("aria-pressed", isMatch ? "true" : "false");
+        });
+      }
+
+      function updateHeardPreview(options = {}) {
+        const raw = taskText.value.trim();
+        updateActiveChip(raw);
+
+        if (!raw) {
+          heardPhrase.textContent = "Pick an example or type a task above.";
+          heardDetail.textContent = "Your words and the spotted time show up here before you save.";
+          return;
+        }
+
+        const detectedStyle = detectLanguageStyle(raw);
+        if (detectedStyle && (!userPickedStyle || options.forceStyle)) {
+          reminderLanguage.value = detectedStyle;
+        }
+
+        const styleName = reminderLanguage.value === "tanglish" ? "Tanglish" : "Hinglish";
+        const parsed = parseTimeWords(raw);
+        heardPhrase.textContent = `"${raw}"`;
+
+        if (parsed.found) {
+          if (options.updateDue !== false) {
+            dueAt.value = parsed.dueAt;
+          }
+          const dueLabel = formatDueDisplay(dueAt.value);
+          if (parsed.passedToday) {
+            heardDetail.textContent = `${styleName}. Spotted "${parsed.heardTime}". That time passed today, so you can pick a new time below.`;
+          } else if (parsed.movedToTomorrow) {
+            heardDetail.textContent = `${styleName}. Spotted "${parsed.heardTime}". That time passed today, so I set ${dueLabel}.`;
+          } else {
+            heardDetail.textContent = `${styleName}. Spotted "${parsed.heardTime}". Reminder set for ${dueLabel}.`;
+          }
+        } else {
+          const dueLabel = formatDueDisplay(dueAt.value);
+          heardDetail.textContent = `${styleName}. No time words spotted yet. Reminder stays at ${dueLabel}.`;
+        }
+      }
+
+      function renderExamples() {
+        exampleChips.textContent = "";
+        for (const item of EXAMPLES) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "chip";
+          btn.dataset.text = item.text;
+          btn.dataset.lang = item.lang;
+          btn.setAttribute("aria-pressed", "false");
+
+          const langSpan = document.createElement("span");
+          langSpan.className = "chip-lang";
+          langSpan.textContent = item.label;
+
+          const textSpan = document.createElement("span");
+          textSpan.className = "chip-text";
+          textSpan.textContent = item.text;
+
+          btn.appendChild(langSpan);
+          btn.appendChild(textSpan);
+          btn.addEventListener("click", () => {
+            taskText.value = item.text;
+            reminderLanguage.value = item.lang;
+            userPickedStyle = false;
+            updateHeardPreview({ updateDue: true, forceStyle: true });
+            showStatus(
+              `Heard you say: "${item.text}". Check the time and tap Save task and hear reminder.`,
+              "info"
+            );
+          });
+
+          exampleChips.appendChild(btn);
+        }
+      }
+
+      function loadTasks() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return [];
+          const parsed = JSON.parse(raw);
+          return Array.isArray(parsed) ? parsed : [];
+        } catch {
+          return [];
+        }
+      }
+
+      function saveTasks() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+        } catch {
+          showStatus("Your browser blocked saving tasks on this page.", "error");
+        }
+      }
+
+      function pickBrowserVoice(langCode) {
+        if (!("speechSynthesis" in window)) return null;
+        const voices = window.speechSynthesis.getVoices() || [];
+        if (!voices.length) return null;
+        const prefix = langCode.split("-")[0].toLowerCase();
+        return (
+          voices.find((v) => v.lang && v.lang.toLowerCase() === langCode.toLowerCase()) ||
+          voices.find((v) => v.lang && v.lang.toLowerCase().startsWith(prefix)) ||
+          voices.find((v) => v.lang && v.lang.toLowerCase() === "en-in") ||
+          voices.find((v) => v.default) ||
+          voices[0]
+        );
+      }
+
+      function stopSpeech() {
+        if ("speechSynthesis" in window) {
+          try {
+            window.speechSynthesis.cancel();
+          } catch {
+            // Ignore browser cancel quirk
+          }
+        }
+        speakingTaskId = null;
+      }
+
+      function speakReminder(task) {
+        const textToSpeak = buildReminderWords(task.text, task.dueAt, task.style);
+        const langCode = task.style === "tanglish" ? "ta-IN" : "hi-IN";
+
+        if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") {
+          showStatus(
+            `Browser voice is not available here. Reminder words: "${textToSpeak}"`,
+            "info"
+          );
+          return;
+        }
+
+        stopSpeech();
+        speakingTaskId = task.id;
+        renderTasks();
+
+        const utterance = new SpeechSynthesisUtterance(textToSpeak);
+        const voice = pickBrowserVoice(langCode);
+        utterance.lang = voice && voice.lang ? voice.lang : langCode;
+        if (voice) {
+          utterance.voice = voice;
+        }
+        utterance.rate = 0.98;
+
+        utterance.onend = () => {
+          if (speakingTaskId === task.id) {
+            speakingTaskId = null;
+            renderTasks();
+          }
+        };
+
+        utterance.onerror = (event) => {
+          const reason = event && event.error ? event.error : "";
+          if (speakingTaskId === task.id) {
+            speakingTaskId = null;
+            renderTasks();
+          }
+          if (reason !== "canceled" && reason !== "interrupted") {
+            showStatus(
+              `Your browser could not play voice right now. Reminder words: "${textToSpeak}"`,
+              "info"
+            );
+          }
+        };
+
+        try {
+          window.speechSynthesis.speak(utterance);
+          showStatus(`Speaking with browser voice: "${textToSpeak}"`, "ok");
+        } catch {
+          speakingTaskId = null;
+          renderTasks();
+          showStatus(
+            `Your browser could not play voice right now. Reminder words: "${textToSpeak}"`,
+            "info"
+          );
+        }
+      }
+
+      function snoozeTask(taskId) {
+        const target = tasks.find((t) => t.id === taskId);
+        if (!target) return;
+
+        const currentMs = parseDueMs(target.dueAt);
+        const nowMs = Date.now();
+        const baseMs = Number.isNaN(currentMs) ? nowMs : Math.max(currentMs, nowMs);
+        const nextDate = new Date(baseMs + 10 * 60 * 1000);
+        nextDate.setSeconds(0, 0);
+
+        target.dueAt = toLocalInputValue(nextDate);
+        target.done = false;
+        target.snoozeCount = Number(target.snoozeCount || 0) + 1;
+        target.reminderText = buildReminderWords(target.text, target.dueAt, target.style);
+
+        saveTasks();
+        renderTasks();
+        showStatus(`Snoozed. New reminder time is ${formatDueDisplay(target.dueAt)}.`, "ok");
+      }
+
+      function toggleDoneTask(taskId) {
+        const target = tasks.find((t) => t.id === taskId);
+        if (!target) return;
+
+        target.done = !target.done;
+        if (target.done && speakingTaskId === taskId) {
+          stopSpeech();
+        }
+        saveTasks();
+        renderTasks();
+        showStatus(
+          target.done ? "Marked done. Nice work." : "Task moved back to active.",
+          "ok"
+        );
+      }
+
+      function removeTask(taskId) {
+        if (speakingTaskId === taskId) {
+          stopSpeech();
+        }
+        tasks = tasks.filter((t) => t.id !== taskId);
+        saveTasks();
+        renderTasks();
+        showStatus("Task removed from this browser.", "info");
+      }
+
+      function renderTasks() {
+        const now = Date.now();
+        taskList.textContent = "";
+
+        const doneCount = tasks.filter((t) => t.done).length;
+        taskCount.textContent = tasks.length === 1 ? "1 saved" : `${tasks.length} saved`;
+        clearDoneBtn.hidden = doneCount === 0;
+
+        if (!tasks.length) {
+          const empty = document.createElement("div");
+          empty.className = "empty";
+          empty.textContent = "No tasks saved yet. Pick an example above and save it to try Hear reminder, Snooze, and Done.";
+          taskList.appendChild(empty);
+          return;
+        }
+
+        const ordered = [...tasks].sort((a, b) => {
+          if (Boolean(a.done) !== Boolean(b.done)) return a.done ? 1 : -1;
+          return parseDueMs(a.dueAt) - parseDueMs(b.dueAt);
+        });
+
+        for (const task of ordered) {
+          const dueMs = parseDueMs(task.dueAt);
+          const isDue = !task.done && !Number.isNaN(dueMs) && dueMs <= now;
+          const styleLabel = task.style === "tanglish" ? "Tanglish" : "Hinglish";
+          const reminderText = buildReminderWords(task.text, task.dueAt, task.style);
+
+          const card = document.createElement("article");
+          card.className = "task";
+          if (task.done) card.classList.add("is-done");
+          else if (isDue) card.classList.add("is-due");
+          card.dataset.taskId = task.id;
+
+          const top = document.createElement("div");
+          top.className = "task-top";
+
+          const title = document.createElement("div");
+          title.className = "task-text";
+          title.textContent = task.text;
+          top.appendChild(title);
+
+          const badge = document.createElement("span");
+          if (task.done) {
+            badge.className = "badge badge-done";
+            badge.textContent = "Done";
+          } else if (isDue) {
+            badge.className = "badge badge-due";
+            badge.textContent = "Time is up";
+          } else {
+            badge.className = "badge badge-upcoming";
+            badge.textContent = "Scheduled";
+          }
+          top.appendChild(badge);
+          card.appendChild(top);
+
+          const meta = document.createElement("div");
+          meta.className = "task-meta";
+          const snoozedNote = task.snoozeCount > 0 ? ` · Snoozed ${task.snoozeCount}x` : "";
+          meta.textContent = `Reminder for ${formatDueDisplay(task.dueAt)} · ${styleLabel}${snoozedNote}`;
+          card.appendChild(meta);
+
+          const reminderBox = document.createElement("div");
+          reminderBox.className = "reminder-box";
+          const reminderLabel = document.createElement("div");
+          reminderLabel.className = "reminder-box-label";
+          reminderLabel.textContent = "Reminder words";
+          const reminderWords = document.createElement("div");
+          reminderWords.className = "reminder-words";
+          reminderWords.textContent = reminderText;
+          reminderBox.appendChild(reminderLabel);
+          reminderBox.appendChild(reminderWords);
+          card.appendChild(reminderBox);
+
+          const actions = document.createElement("div");
+          actions.className = "task-actions";
+
+          const speakBtn = document.createElement("button");
+          speakBtn.type = "button";
+          speakBtn.className = "btn-speak";
+          speakBtn.textContent = speakingTaskId === task.id ? "Speaking..." : "Hear reminder";
+          speakBtn.addEventListener("click", () => speakReminder(task));
+          actions.appendChild(speakBtn);
+
+          if (!task.done) {
+            const snoozeBtn = document.createElement("button");
+            snoozeBtn.type = "button";
+            snoozeBtn.className = "btn-snooze";
+            snoozeBtn.textContent = "Snooze 10 min";
+            snoozeBtn.addEventListener("click", () => snoozeTask(task.id));
+            actions.appendChild(snoozeBtn);
+
+            const doneBtn = document.createElement("button");
+            doneBtn.type = "button";
+            doneBtn.className = "btn-done";
+            doneBtn.textContent = "Done";
+            doneBtn.addEventListener("click", () => toggleDoneTask(task.id));
+            actions.appendChild(doneBtn);
+          } else {
+            const undoBtn = document.createElement("button");
+            undoBtn.type = "button";
+            undoBtn.className = "btn-snooze";
+            undoBtn.textContent = "Reopen";
+            undoBtn.addEventListener("click", () => toggleDoneTask(task.id));
+            actions.appendChild(undoBtn);
+
+            const removeBtn = document.createElement("button");
+            removeBtn.type = "button";
+            removeBtn.className = "btn-remove";
+            removeBtn.textContent = "Remove";
+            removeBtn.addEventListener("click", () => removeTask(task.id));
+            actions.appendChild(removeBtn);
+          }
+
+          card.appendChild(actions);
+          taskList.appendChild(card);
+        }
+      }
+
+      taskText.addEventListener("input", () => {
+        updateHeardPreview({ updateDue: true });
+      });
+
+      reminderLanguage.addEventListener("change", () => {
+        userPickedStyle = true;
+        updateHeardPreview({ updateDue: false });
+      });
+
+      dueAt.addEventListener("change", () => {
+        updateHeardPreview({ updateDue: false });
+      });
+
+      taskForm.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const text = taskText.value.trim();
+        if (!text) {
+          showStatus("Pick an example or type a task first.", "error");
+          taskText.focus();
+          return;
+        }
+        if (!dueAt.value) {
+          showStatus("Pick a reminder time first.", "error");
+          dueAt.focus();
+          return;
+        }
+
+        const style = reminderLanguage.value === "tanglish" ? "tanglish" : "hinglish";
+        const newTask = {
+          id: `task_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+          text,
+          dueAt: dueAt.value,
+          style,
+          done: false,
+          snoozeCount: 0,
+          createdAt: new Date().toISOString(),
+        };
+        newTask.reminderText = buildReminderWords(newTask.text, newTask.dueAt, newTask.style);
+
+        tasks.unshift(newTask);
+        saveTasks();
+        renderTasks();
+        speakReminder(newTask);
+
+        taskText.value = "";
+        userPickedStyle = false;
+        dueAt.value = toLocalInputValue(defaultDueDate());
+        updateHeardPreview({ updateDue: false });
+      });
+
+      clearDoneBtn.addEventListener("click", () => {
+        tasks = tasks.filter((t) => !t.done);
+        saveTasks();
+        renderTasks();
+        showStatus("Cleared completed tasks.", "info");
+      });
+
+      function init() {
+        renderExamples();
+        dueAt.value = toLocalInputValue(defaultDueDate());
+        tasks = loadTasks();
+        renderTasks();
+        if ("speechSynthesis" in window) {
+          window.speechSynthesis.getVoices();
+        }
+      }
+
+      init();
+    </script>
+  </body>
+</html>
