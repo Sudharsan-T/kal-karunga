@@ -1,10 +1,12 @@
 # Kal Karunga
 
+Try the live app: https://kal-karunga.onrender.com Free hosting may take about a minute to wake.
+
 Watch the demo first: https://github.com/Sudharsan-T/kal-karunga/releases/tag/checkpoint-2
 
-Try the browser demo: https://sudharsan-t.github.io/kal-karunga/
+Backup browser demo: https://sudharsan-t.github.io/kal-karunga/
 
-The live page is a browser demo built from `docs/index.html` for GitHub Pages. It saves tasks in your browser and speaks reminders with browser voice. It does not call Sarvam from the web page. To run the full Sarvam voice flow with your own key, follow the setup steps below. The demo video above shows live Sarvam.
+The backup page is a browser demo built from `docs/index.html` for GitHub Pages. It saves tasks in your browser and speaks reminders with browser voice. It does not call Sarvam from the web page. To run the full Sarvam voice flow with your own key, follow the setup steps below. The demo video above shows live Sarvam.
 
 You speak a task in Tanglish or Hinglish. Sarvam hears you and writes it down. The app understands simple time words and fills in the time for you. Pick the language you want for your reminder, and Sarvam speaks it in that language. When you finish, tap Done. If you need more time, tap Snooze.
 
