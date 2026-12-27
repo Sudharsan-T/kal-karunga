@@ -1,5 +1,7 @@
 # Kal Karunga
 
+Watch the demo first: https://github.com/Sudharsan-T/kal-karunga/releases/tag/checkpoint-2
+
 You speak a task in Tanglish or Hinglish. Sarvam hears you and writes it down. The app understands simple time words and fills in the time for you. Pick the language you want for your reminder, and Sarvam speaks it in that language. When you finish, tap Done. If you need more time, tap Snooze.
 
 ## Sarvam products used
