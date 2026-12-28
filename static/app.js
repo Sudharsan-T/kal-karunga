@@ -828,13 +828,24 @@ async function playNudge(taskId, options = {}) {
       const err = await res.json().catch(() => ({}));
       const task = currentTasks.find((t) => t.id === taskId);
       if (err.nudge_text) {
-        updateTaskReminderLocally(taskId, {
+        const errNag = err.nag_level && NAG_LEVELS[err.nag_level] ? err.nag_level : null;
+        const patch = {
           last_nudge_text: err.nudge_text,
           last_nudge_note: err.fallback_note || "",
           last_nudge_provider: err.provider || (res.status === 503 ? "browser-fallback" : "error"),
           last_nudge_models: err.models || [],
           last_nudge_latency_ms: err.latency_ms ?? 0,
-        });
+        };
+        if (errNag) {
+          patch.nag_level = errNag;
+          patch.nag_level_label = NAG_LEVELS[errNag].label;
+          patch.last_nudge_nag_level = errNag;
+        }
+        if (err.due_at) patch.last_nudge_due_at = err.due_at;
+        if (err.nudge_version !== undefined && err.nudge_version !== null) {
+          patch.nudge_version = Number(err.nudge_version);
+        }
+        updateTaskReminderLocally(taskId, patch);
       }
       loadingAudioTaskId = null;
       renderTasks(currentTasks);
@@ -858,15 +869,30 @@ async function playNudge(taskId, options = {}) {
     const models = modelsRaw.split(",").filter(Boolean);
     const latencyRaw = res.headers.get("X-Nudge-Latency-Ms");
     const latencyMs = latencyRaw ? Number(latencyRaw) : null;
+    const rawNagHeader = (res.headers.get("X-Nudge-Nag-Level") || "").trim().toLowerCase();
+    const resolvedNag = rawNagHeader && NAG_LEVELS[rawNagHeader] ? rawNagHeader : null;
+    const headerDueAt = res.headers.get("X-Nudge-Due-At") || "";
+    const headerVersionRaw = res.headers.get("X-Nudge-Version");
 
-    updateTaskReminderLocally(taskId, {
+    const localPatch = {
       last_nudge_text: nudgeText,
       last_nudge_note: fallbackNote,
       last_nudge_provider: provider,
       last_nudge_models: models,
       last_nudge_latency_ms: latencyMs,
       last_nudge_language: res.headers.get("X-Nudge-Language") || "",
-    });
+    };
+    if (resolvedNag) {
+      localPatch.nag_level = resolvedNag;
+      localPatch.nag_level_label = NAG_LEVELS[resolvedNag].label;
+      localPatch.last_nudge_nag_level = resolvedNag;
+    }
+    if (headerDueAt) localPatch.last_nudge_due_at = headerDueAt;
+    if (headerVersionRaw !== null && headerVersionRaw !== "" && !Number.isNaN(Number(headerVersionRaw))) {
+      localPatch.nudge_version = Number(headerVersionRaw);
+    }
+
+    updateTaskReminderLocally(taskId, localPatch);
 
     const wavBlob = await res.blob();
     loadingAudioTaskId = null;

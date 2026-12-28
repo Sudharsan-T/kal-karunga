@@ -28,6 +28,7 @@
 - **Live non-IST Playwright (`America/New_York`):** Language rail ↔ `<select>` two-way sync + reload persistence (`ta`, `te`, `tanglish`); created `"kal shaam 6 baje live ny check"` → stored `due_at: 2026-12-29T23:00Z`, `timezone: America/New_York`, `nag_level: full`; live Sarvam `bulbul:v3` nudge `200` (`2726 ms`, `x-nudge-nag-level: full`, `Urgent alert! ... due tomorrow at 6:00 PM.`); snooze `+10m` → `23:10Z`, `snooze_count: 1`, `nudge_version: 1`, `last_nudge_text: ""`; re-nudge switched to `Gentle` → `200` (`2133 ms`, `x-nudge-nag-level: gentle`, `x-nudge-version: 1`, `Neram kidaikkum podhu ... due tomorrow at 6:10 PM.`); `0` console/page errors.
 - **Live `UTC` view:** Same `23:10Z` task rendered as **`11:10 PM`**.
 - **Live mobile ring geometry:** `375×812` and `360×800` both passed bounding-box checks (`ov=0`, 0 label/pin/mic overlaps, 0 clipping).
+- **Live 3-stage Sarvam probe (28 Dec 2026, `POST /api/sarvam/verify` on Render `d4a74d3`):** **`ok: true` in `3283 ms`** — `mayura:v1` `1481 ms` (`ta-IN`, 57 chars), `bulbul:v3` `1126 ms` (`ta-IN`, `143,046 B` WAV), `saaras:v4` `620 ms` (`ta-IN`, 57 chars); `5/5` live calls OK, `0` errors.
 - **Cleanup:** Deleted test task `17e474cc9f` (`200`); live `task_count` returned to initial `0`.
 
 ## Remaining Items (Nice-to-Have / External Only)
