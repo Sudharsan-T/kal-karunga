@@ -1,12 +1,37 @@
+import base64
 import json
 import os
 import tempfile
 from pathlib import Path
 from unittest.mock import patch
 
+import httpx
 from fastapi.testclient import TestClient
 
 import app as kk
+
+FAKE_WAV = b"RIFF" + b"\x00" * 60
+FAKE_KEY = "test-secret-do-not-leak"
+
+
+class _FakeAsyncClient:
+    """Deterministic httpx.AsyncClient mock that captures exact Sarvam calls."""
+
+    def __init__(self, handler, *args, **kwargs):
+        self._handler = handler
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, exc_type, exc, tb):
+        return False
+
+    async def post(self, url, **kwargs):
+        return self._handler(url, kwargs)
+
+
+def _mock_response(status_code: int, payload: dict) -> httpx.Response:
+    return httpx.Response(status_code=status_code, json=payload)
 
 
 def run_api_checks() -> None:
@@ -18,7 +43,9 @@ def run_api_checks() -> None:
         with tempfile.TemporaryDirectory() as tmp:
             kk.DATA_DIR = Path(tmp)
             kk.TASKS_FILE = kk.DATA_DIR / "tasks.json"
+            kk.reset_telemetry()
 
+            # --- Part A: No API key (honest fallback + CRUD + seed + telemetry) ---
             with patch.object(kk, "get_sarvam_api_key", return_value=None):
                 client = TestClient(kk.app)
 
@@ -32,24 +59,36 @@ def run_api_checks() -> None:
                     assert res.status_code == 200, f"GET {path} returned {res.status_code}"
                     assert needle in res.text, f"GET {path} missing {needle!r}"
 
-                # 2. Config reports missing key honestly with 12 languages
-                cfg = client.get("/api/config")
-                assert cfg.status_code == 200
-                cfg_data = cfg.json()
-                assert cfg_data["sarvam_configured"] is False
-                assert len(cfg_data["languages"]) == 12
-                assert any(lang["key"] == "ta" and lang["code"] == "ta-IN" for lang in cfg_data["languages"])
+                # 2. Health, config, and Sarvam status endpoints
+                health = client.get("/api/health")
+                assert health.status_code == 200
+                h_data = health.json()
+                assert h_data["status"] == "ok" and h_data["sarvam_configured"] is False
+                assert "saaras:v4" in h_data["models"]
 
-                # 3. Parse-time understands Tanglish locative forms too
-                parsed = client.post("/api/parse-time", json={"text": "naalaiku kaalaila amma ku call pannanum"})
-                assert parsed.status_code == 200
-                p_data = parsed.json()
-                assert p_data["found"] is True
-                assert p_data["period"] == "morning"
-                assert p_data["due_at"].endswith("T09:00")
+                cfg = client.get("/api/config").json()
+                assert cfg["sarvam_configured"] is False
+                assert len(cfg["languages"]) == 12
+                assert any(l["key"] == "ta" and l["code"] == "ta-IN" for l in cfg["languages"])
 
-                # 4. Empty task list
-                assert client.get("/api/tasks").json() == []
+                st = client.get("/api/sarvam/status").json()
+                assert st["configured"] is False and st["mode"] == "browser-fallback"
+                assert len(st["models"]) == 3
+
+                verify = client.post("/api/sarvam/verify").json()
+                assert verify["ok"] is False and verify["mode"] == "browser-fallback"
+
+                # 3. Parse-time understands Tanglish locative + relative duration
+                p1 = client.post("/api/parse-time", json={"text": "naalaiku kaalaila amma ku call pannanum"}).json()
+                assert p1["found"] is True and p1["due_at"].endswith("T09:00")
+                p2 = client.post("/api/parse-time", json={"text": "call amma in 15 seconds"}).json()
+                assert p2["found"] is True and p2["relative"] is True
+
+                # 4. Seed idempotency
+                s1 = client.post("/api/tasks/seed").json()
+                assert s1["added"] == 3 and len(s1["tasks"]) == 3
+                s2 = client.post("/api/tasks/seed").json()
+                assert s2["added"] == 0 and len(s2["tasks"]) == 3
 
                 # 5. Legacy task compatibility (no reminder_language saved)
                 legacy = [
@@ -63,52 +102,148 @@ def run_api_checks() -> None:
                 ]
                 kk.TASKS_FILE.write_text(json.dumps(legacy, ensure_ascii=False), encoding="utf-8")
                 listed = client.get("/api/tasks").json()
-                assert len(listed) == 1
-                assert listed[0]["reminder_language"] == "tanglish"
-                assert listed[0]["reminder_language_label"] == "Tanglish"
+                assert len(listed) == 1 and listed[0]["reminder_language"] == "tanglish"
 
                 # 6. Validation errors
-                bad_time = client.post("/api/tasks", json={"text": "gym", "due_at": "not-a-date"})
-                assert bad_time.status_code == 400
-                blank_text = client.post("/api/tasks", json={"text": "   ", "due_at": "2026-12-29T18:00"})
-                assert blank_text.status_code == 400
-                missing_task = client.post("/api/tasks/doesnotexist/done")
-                assert missing_task.status_code == 404
+                assert client.post("/api/tasks", json={"text": "gym", "due_at": "not-a-date"}).status_code == 400
+                assert client.post("/api/tasks", json={"text": "   ", "due_at": "2026-12-29T18:00"}).status_code == 400
+                assert client.post("/api/tasks/doesnotexist/done").status_code == 404
+                assert client.delete("/api/tasks/doesnotexist").status_code == 404
 
-                # 7. Create -> graceful 503 nudge fallback -> snooze -> done lifecycle
+                # 7. Full lifecycle without key: create -> 503 fallback persisted -> patch -> snooze -> done -> reopen -> clear-done -> delete
                 created = client.post(
                     "/api/tasks",
-                    json={
-                        "text": "kal shaam gym jana hai",
-                        "due_at": "2026-12-29T18:00",
-                        "reminder_language": "ta",
-                    },
+                    json={"text": "kal shaam gym jana hai", "due_at": "2026-12-29T18:00", "reminder_language": "ta"},
                 )
                 assert created.status_code == 201
-                task = created.json()
-                task_id = task["id"]
-                assert task["reminder_language"] == "ta"
-                assert task["reminder_language_label"] == "Tamil"
+                tid = created.json()["id"]
 
                 tr = client.post("/api/transcribe", files={"file": ("note.webm", b"abc", "audio/webm")})
-                assert tr.status_code == 503
-                assert "SARVAM_API_KEY" in tr.json()["error"]
+                assert tr.status_code == 503 and "SARVAM_API_KEY" in tr.json()["error"]
 
-                nudge = client.post(f"/api/tasks/{task_id}/nudge")
+                nudge = client.post(f"/api/tasks/{tid}/nudge")
                 assert nudge.status_code == 503
-                nudge_data = nudge.json()
-                assert "nudge_text" in nudge_data and "kal shaam gym jana hai" in nudge_data["nudge_text"]
+                assert nudge.json()["provider"] == "browser-fallback"
+                # Fallback persisted on reload
+                reloaded = next(t for t in client.get("/api/tasks").json() if t["id"] == tid)
+                assert reloaded["last_nudge_provider"] == "browser-fallback"
+                assert "kal shaam gym jana hai" in reloaded["last_nudge_text"]
 
-                snoozed = client.post(f"/api/tasks/{task_id}/snooze")
-                assert snoozed.status_code == 200
-                assert snoozed.json()["snooze_count"] == 1
-                assert snoozed.json()["due_at"] == "2026-12-29T18:10"
+                patched = client.patch(f"/api/tasks/{tid}", json={"reminder_language": "te"})
+                assert patched.status_code == 200 and patched.json()["reminder_language"] == "te"
 
-                done = client.post(f"/api/tasks/{task_id}/done")
-                assert done.status_code == 200
-                assert done.json()["done"] is True
+                snoozed = client.post(f"/api/tasks/{tid}/snooze").json()
+                assert snoozed["snooze_count"] == 1 and snoozed["due_at"] == "2026-12-29T18:10"
 
-        print("All 7 API integration check groups passed.")
+                assert client.post(f"/api/tasks/{tid}/done").json()["done"] is True
+                assert client.post(f"/api/tasks/{tid}/reopen").json()["done"] is False
+                assert client.post(f"/api/tasks/{tid}/done").json()["done"] is True
+                assert client.post("/api/tasks/clear-done").json()["removed"] == 1
+                assert client.delete("/api/tasks/legacy1").json()["deleted"] is True
+
+            # --- Part B: Mocked Live Sarvam API Paths (STT, Mayura, Bulbul, Fallback, Error, Verify, Size Guard) ---
+            kk.reset_telemetry()
+            captured_calls: list[tuple[str, dict]] = []
+
+            def happy_handler(url: str, kwargs: dict) -> httpx.Response:
+                captured_calls.append((url, kwargs))
+                assert kwargs["headers"]["api-subscription-key"] == FAKE_KEY
+                if url == kk.SARVAM_STT_URL:
+                    assert kwargs["data"] == {"model": "saaras:v4", "mode": "codemix"}
+                    return _mock_response(200, {"transcript": "naalaiku kaalaila amma ku call", "language_code": "ta-IN"})
+                if url == kk.SARVAM_TRANSLATE_URL:
+                    assert kwargs["json"]["model"] == "mayura:v1"
+                    assert kwargs["json"]["mode"] == "modern-colloquial"
+                    return _mock_response(200, {"translated_text": "நாளைக்கு அம்மாவுக்கு கால் பண்ணுங்க!"})
+                if url == kk.SARVAM_TTS_URL:
+                    assert kwargs["json"]["model"] == "bulbul:v3"
+                    assert kwargs["json"]["speaker"] == "shubh"
+                    return _mock_response(200, {"audios": [base64.b64encode(FAKE_WAV).decode()]})
+                raise AssertionError(f"Unexpected URL: {url}")
+
+            with (
+                patch.object(kk, "get_sarvam_api_key", return_value=FAKE_KEY),
+                patch.object(kk.httpx, "AsyncClient", lambda *a, **kw: _FakeAsyncClient(happy_handler)),
+            ):
+                client = TestClient(kk.app)
+
+                # 8. Upload guard (empty & >10MB)
+                assert client.post("/api/transcribe", files={"file": ("e.webm", b"", "audio/webm")}).status_code == 400
+                big = b"x" * (kk.MAX_AUDIO_BYTES + 1)
+                assert client.post("/api/transcribe", files={"file": ("big.webm", big, "audio/webm")}).status_code == 413
+
+                # 9. Happy STT -> create -> Mayura + Bulbul nudge -> provenance + headers
+                tr_ok = client.post("/api/transcribe", files={"file": ("v.webm", b"audio123", "audio/webm")})
+                assert tr_ok.status_code == 200
+                tr_j = tr_ok.json()
+                assert tr_j["model"] == "saaras:v4" and tr_j["language_code"] == "ta-IN"
+
+                t_live = client.post(
+                    "/api/tasks",
+                    json={"text": tr_j["transcript"], "due_at": "2026-12-29T09:00", "reminder_language": "ta"},
+                ).json()
+                n_ok = client.post(f"/api/tasks/{t_live['id']}/nudge")
+                assert n_ok.status_code == 200
+                assert n_ok.content == FAKE_WAV
+                assert n_ok.headers["X-Nudge-Provider"] == "sarvam"
+                assert n_ok.headers["X-Nudge-Models"] == "mayura:v1,bulbul:v3"
+                assert n_ok.headers["X-Nudge-Translated"] == "true"
+
+                saved_live = next(t for t in client.get("/api/tasks").json() if t["id"] == t_live["id"])
+                assert saved_live["last_nudge_provider"] == "sarvam"
+                assert saved_live["last_nudge_models"] == ["mayura:v1", "bulbul:v3"]
+
+                # 10. Verify endpoint runs live 3-stage probe and never leaks API key
+                ver_ok = client.post("/api/sarvam/verify")
+                assert ver_ok.status_code == 200
+                vj = ver_ok.json()
+                assert vj["ok"] is True and len(vj["checks"]) == 3
+                assert FAKE_KEY not in json.dumps(vj)
+
+            # 11. Mayura failure falls back cleanly to Hinglish/Tanglish + Bulbul still plays
+            def mayura_fail_handler(url: str, kwargs: dict) -> httpx.Response:
+                if url == kk.SARVAM_TRANSLATE_URL:
+                    return _mock_response(500, {"error": "temporarily unavailable"})
+                if url == kk.SARVAM_TTS_URL:
+                    return _mock_response(200, {"audios": [base64.b64encode(FAKE_WAV).decode()]})
+                raise AssertionError(url)
+
+            with (
+                patch.object(kk, "get_sarvam_api_key", return_value=FAKE_KEY),
+                patch.object(kk.httpx, "AsyncClient", lambda *a, **kw: _FakeAsyncClient(mayura_fail_handler)),
+            ):
+                client = TestClient(kk.app)
+                n_fb = client.post(f"/api/tasks/{t_live['id']}/nudge")
+                assert n_fb.status_code == 200
+                assert n_fb.headers["X-Nudge-Translated"] == "false"
+                assert n_fb.headers["X-Nudge-Models"] == "bulbul:v3"
+                assert "Tamil" in n_fb.headers["X-Nudge-Fallback"]
+
+            # 12. TTS failure returns honest 502 with reminder text preserved
+            def tts_fail_handler(url: str, kwargs: dict) -> httpx.Response:
+                if url == kk.SARVAM_TRANSLATE_URL:
+                    return _mock_response(200, {"translated_text": "Tamil text"})
+                if url == kk.SARVAM_TTS_URL:
+                    return _mock_response(502, {"error": "upstream down"})
+                raise AssertionError(url)
+
+            with (
+                patch.object(kk, "get_sarvam_api_key", return_value=FAKE_KEY),
+                patch.object(kk.httpx, "AsyncClient", lambda *a, **kw: _FakeAsyncClient(tts_fail_handler)),
+            ):
+                client = TestClient(kk.app)
+                n_err = client.post(f"/api/tasks/{t_live['id']}/nudge")
+                assert n_err.status_code == 502
+                assert n_err.json()["nudge_text"] == "Tamil text"
+
+            # Final telemetry integrity check (no secret anywhere)
+            final_status = TestClient(kk.app).get("/api/sarvam/status").json()
+            assert final_status["metrics"]["total_calls"] >= 8
+            assert final_status["metrics"]["ok_calls"] >= 6
+            assert final_status["metrics"]["error_calls"] >= 2
+            assert FAKE_KEY not in json.dumps(final_status)
+
+        print("All 12 API & Sarvam integration check groups passed.")
     finally:
         kk.DATA_DIR = orig_data_dir
         kk.TASKS_FILE = orig_tasks_file

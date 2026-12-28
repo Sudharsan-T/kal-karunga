@@ -5,7 +5,7 @@ from time_words import parse_time_words
 
 def run_checks() -> None:
     # Fixed clock: Saturday 26 Dec 2026, 6:40 PM
-    now = datetime(2026, 12, 26, 18, 40)
+    now = datetime(2026, 12, 26, 18, 40, 0)
 
     cases = [
         ("submit report tomorrow evening", "2026-12-27T18:00", "tomorrow evening"),
@@ -23,8 +23,16 @@ def run_checks() -> None:
         ("meeting chhe baje", "2026-12-27T18:00", "tomorrow"),
         ("walk aaru mani", "2026-12-27T18:00", "tomorrow"),
         ("study raat 10 baje", "2026-12-26T22:00", "Time is set"),
+        ("kal dopahar 2 baje meeting", "2026-12-27T14:00", "kal dopahar"),
+        ("naalaiku madhyanam lunch", "2026-12-27T14:00", "naalaiku madhyanam"),
+        ("call amma in 15 seconds", "2026-12-26T18:40:15", "15 seconds"),
+        ("5 min mein chai", "2026-12-26T18:45", "5 minutes"),
+        ("5 nimishathula call", "2026-12-26T18:45", "5 minutes"),
+        ("in 2 hours report", "2026-12-26T20:40", "2 hours"),
+        ("in half an hour walk", "2026-12-26T19:10", "30 minutes"),
         ("kal nahi, assignment submit pannanum", None, ""),
         ("buy groceries", None, ""),
+        ("buy 2 shirts", None, ""),
     ]
 
     for text, expected_due, expected_hint in cases:
