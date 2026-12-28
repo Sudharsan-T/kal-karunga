@@ -10,7 +10,7 @@ import threading
 import time
 import uuid
 from collections import deque
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from time_words import parse_time_words
+from time_words import parse_time_words, resolve_timezone
 
 logging.basicConfig(
     level=logging.INFO,
@@ -130,6 +130,27 @@ SARVAM_MODELS: list[dict[str, str]] = [
     },
 ]
 
+# Nag intensity allowlist — directly drives server-side Mayura prompt, base wording & Bulbul pace.
+NAG_LEVELS: dict[str, dict[str, Any]] = {
+    "gentle": {
+        "label": "Gentle",
+        "pace": 0.92,
+        "description": "Calm wording & slower pace (0.92×)",
+    },
+    "firm": {
+        "label": "Firm",
+        "pace": 1.0,
+        "description": "Direct start-now nudge (1.0×)",
+    },
+    "full": {
+        "label": "Full Nag",
+        "pace": 1.12,
+        "description": "Urgent alert wording & faster pace (1.12×)",
+    },
+}
+
+DEFAULT_NAG_LEVEL = "firm"
+
 # Verified live against both Mayura (mayura:v1) and Bulbul (bulbul:v3, speaker shubh).
 # Note: Odia uses od-IN in Sarvam.
 REMINDER_LANGUAGES: dict[str, dict[str, Any]] = {
@@ -220,6 +241,9 @@ if ALLOWED_ORIGINS:
             "X-Nudge-Provider",
             "X-Nudge-Models",
             "X-Nudge-Latency-Ms",
+            "X-Nudge-Due-At",
+            "X-Nudge-Version",
+            "X-Nudge-Nag-Level",
             "Retry-After",
         ],
     )
@@ -359,19 +383,37 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 class TaskCreate(BaseModel):
     text: str = Field(..., min_length=1, max_length=300)
-    due_at: str = Field(..., description="Local time for the task")
+    due_at: str = Field(..., description="UTC ISO instant (preferred) or local time interpreted in timezone")
+    timezone: str | None = Field(default=None, max_length=64)
     language_code: str | None = Field(default=None)
     reminder_language: str | None = Field(default=None)
+    nag_level: str | None = Field(default=None, max_length=20)
 
 
 class TaskUpdate(BaseModel):
     text: str | None = Field(default=None, min_length=1, max_length=300)
     due_at: str | None = Field(default=None)
+    timezone: str | None = Field(default=None, max_length=64)
     reminder_language: str | None = Field(default=None)
+    nag_level: str | None = Field(default=None, max_length=20)
 
 
 class TimeParseRequest(BaseModel):
     text: str = Field(default="", max_length=500)
+    timezone: str | None = Field(default=None, max_length=64)
+
+
+class SeedRequest(BaseModel):
+    timezone: str | None = Field(default=None, max_length=64)
+
+
+class SnoozeRequest(BaseModel):
+    timezone: str | None = Field(default=None, max_length=64)
+
+
+class NudgeRequest(BaseModel):
+    timezone: str | None = Field(default=None, max_length=64)
+    nag_level: str | None = Field(default=None, max_length=20)
 
 
 def reset_telemetry() -> None:
@@ -405,7 +447,7 @@ def record_sarvam_call(
 ) -> dict[str, Any]:
     """Record a sanitized Sarvam API or fallback event (never stores secrets or raw media)."""
     entry = {
-        "at": datetime.now().isoformat(timespec="seconds"),
+        "at": format_due_iso(datetime.now(timezone.utc).replace(microsecond=0)),
         "stage": stage,
         "model": model,
         "language_code": language_code,
@@ -474,9 +516,62 @@ def get_sarvam_status_snapshot() -> dict[str, Any]:
 
 
 def format_due_iso(dt: datetime) -> str:
+    """Format a datetime as canonical UTC ISO 8601 instant ending in 'Z'."""
+    if dt.tzinfo is not None:
+        dt = dt.astimezone(timezone.utc)
+    else:
+        dt = dt.replace(tzinfo=timezone.utc)
     if dt.second != 0:
-        return dt.strftime("%Y-%m-%dT%H:%M:%S")
-    return dt.strftime("%Y-%m-%dT%H:%M")
+        return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return dt.strftime("%Y-%m-%dT%H:%MZ")
+
+
+def validate_nag_level(raw: str | None) -> str:
+    """Validate an explicit nag level against the allowlist; reject invalid values with 400."""
+    if raw is None or not str(raw).strip():
+        return DEFAULT_NAG_LEVEL
+    cleaned = str(raw).strip().lower()
+    if cleaned in NAG_LEVELS:
+        return cleaned
+    raise HTTPException(
+        status_code=400,
+        detail="Nag level must be gentle, firm, or full.",
+    )
+
+
+def normalize_nag_level_safe(raw: str | None) -> str:
+    """Safely normalize legacy/missing stored nag_level values to the allowlist."""
+    cleaned = str(raw or "").strip().lower()
+    return cleaned if cleaned in NAG_LEVELS else DEFAULT_NAG_LEVEL
+
+
+def _invalidate_spoken_fields(task: dict[str, Any]) -> None:
+    """Clear cached spoken text/metadata and bump nudge_version so snooze/edits regenerate fresh audio."""
+    task["nudge_version"] = int(task.get("nudge_version", 0)) + 1
+    task["last_nudge_text"] = ""
+    task["last_nudge_note"] = ""
+    task["last_nudge_provider"] = ""
+    task["last_nudge_models"] = []
+    task["last_nudge_latency_ms"] = None
+    task["last_nudge_language"] = ""
+    task["last_nudge_at"] = ""
+    task["last_nudge_due_at"] = ""
+    task["last_nudge_snooze_count"] = None
+    task["last_nudge_nag_level"] = ""
+
+
+def _spoken_is_stale(task: dict[str, Any]) -> bool:
+    if not task.get("last_nudge_text"):
+        return False
+    if task.get("last_nudge_provider") == "seed":
+        return False
+    last_due = task.get("last_nudge_due_at")
+    if last_due and last_due != task.get("due_at"):
+        return True
+    last_snooze = task.get("last_nudge_snooze_count")
+    if last_snooze is not None and int(last_snooze) != int(task.get("snooze_count", 0)):
+        return True
+    return False
 
 
 def get_sarvam_api_key() -> str | None:
@@ -507,7 +602,7 @@ def normalize_reminder_language(
 
 
 def enrich_task(task: dict[str, Any]) -> dict[str, Any]:
-    """Ensure older saved tasks include reminder_language, label, and provenance defaults."""
+    """Ensure older saved tasks include language, timezone, nag_level, version, and provenance defaults."""
     item = dict(task)
     rem_key = normalize_reminder_language(
         item.get("reminder_language"),
@@ -515,9 +610,15 @@ def enrich_task(task: dict[str, Any]) -> dict[str, Any]:
         item.get("text", ""),
     )
     info = REMINDER_LANGUAGES[rem_key]
+    _, tz_label = resolve_timezone(item.get("timezone"))
+    nag_key = normalize_nag_level_safe(item.get("nag_level"))
     item["reminder_language"] = rem_key
     item["reminder_language_label"] = info["label"]
     item["language_code"] = info["code"]
+    item["timezone"] = tz_label
+    item["nag_level"] = nag_key
+    item["nag_level_label"] = NAG_LEVELS[nag_key]["label"]
+    item.setdefault("nudge_version", 0)
     item.setdefault("last_nudge_text", "")
     item.setdefault("last_nudge_note", "")
     item.setdefault("last_nudge_provider", "")
@@ -525,51 +626,88 @@ def enrich_task(task: dict[str, Any]) -> dict[str, Any]:
     item.setdefault("last_nudge_latency_ms", None)
     item.setdefault("last_nudge_language", "")
     item.setdefault("last_nudge_at", "")
+    item.setdefault("last_nudge_due_at", "")
+    item.setdefault("last_nudge_snooze_count", None)
+    item.setdefault("last_nudge_nag_level", "")
+    item["spoken_stale"] = _spoken_is_stale(item)
     return item
 
 
-def parse_due_datetime(raw: str) -> datetime:
+def parse_due_datetime(raw: str, tz_name: str | None = None) -> datetime:
+    """Parse an ISO timestamp into a timezone-aware UTC datetime.
+
+    - Strings ending in 'Z' or carrying an explicit offset are converted directly to UTC.
+    - Naive strings are interpreted in `tz_name` (validated IANA zone, default UTC).
+    """
     cleaned = raw.strip()
     if cleaned.endswith("Z"):
-        cleaned = cleaned[:-1]
+        cleaned = cleaned[:-1] + "+00:00"
     try:
         dt = datetime.fromisoformat(cleaned)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail="That due time does not look right.") from exc
     if dt.tzinfo is not None:
-        dt = dt.replace(tzinfo=None)
-    return dt
+        return dt.astimezone(timezone.utc)
+    tz_obj, _ = resolve_timezone(tz_name)
+    return dt.replace(tzinfo=tz_obj).astimezone(timezone.utc)
 
 
-def format_due_for_speech(due_at: str) -> str:
-    dt = parse_due_datetime(due_at)
-    hour_12 = dt.strftime("%I").lstrip("0") or "12"
-    time_part = f"{hour_12}:{dt.strftime('%M %p')}"
-    now = datetime.now()
-    if dt.date() == now.date():
+def format_due_for_speech(due_at: str, tz_name: str | None = None) -> str:
+    """Render a UTC due instant as human-friendly wall-clock speech in the user's IANA timezone."""
+    tz_obj, _ = resolve_timezone(tz_name)
+    utc_dt = parse_due_datetime(due_at, tz_name)
+    local_dt = utc_dt.astimezone(tz_obj)
+    now_local = datetime.now(tz_obj)
+    hour_12 = local_dt.strftime("%I").lstrip("0") or "12"
+    time_part = f"{hour_12}:{local_dt.strftime('%M %p')}"
+    if local_dt.date() == now_local.date():
         return f"today at {time_part}"
-    if dt.date() == (now + timedelta(days=1)).date():
+    if local_dt.date() == (now_local + timedelta(days=1)).date():
         return f"tomorrow at {time_part}"
-    return f"{dt.strftime('%d %b')} at {time_part}"
+    return f"{local_dt.strftime('%d %b')} at {time_part}"
 
 
-def build_base_reminder(task: dict[str, Any]) -> tuple[str, str]:
-    """Build the short Hinglish or Tanglish reminder words."""
+def build_base_reminder(
+    task: dict[str, Any],
+    tz_name: str | None = None,
+    nag_level: str | None = None,
+) -> tuple[str, str]:
+    """Build the short Hinglish or Tanglish reminder words shaped by nag_level and user timezone."""
     rem_key = normalize_reminder_language(
         task.get("reminder_language"),
         task.get("language_code"),
         task.get("text", ""),
     )
+    eff_tz = tz_name or task.get("timezone") or "UTC"
+    eff_nag = normalize_nag_level_safe(nag_level or task.get("nag_level"))
     text = task["text"].strip()
-    due_label = format_due_for_speech(task["due_at"])
+    due_label = format_due_for_speech(task["due_at"], eff_tz)
     if rem_key == "tanglish":
+        if eff_nag == "gentle":
+            return f"Neram kidaikkum podhu, {text}, due {due_label}. Medhuva start pannunga.", "ta-IN"
+        if eff_nag == "full":
+            return f"Urgent alert! Oru nimisham kooda delay pannaadheenga — {text}, due {due_label}. Ippo udane start pannunga!", "ta-IN"
         return f"Nalaiku illa, ippo pannanum! {text}, due {due_label}. Start pannunga!", "ta-IN"
+    if eff_nag == "gentle":
+        return f"Jab time mile, {text}, due {due_label}. Araam se shuru karna.", "hi-IN"
+    if eff_nag == "full":
+        return f"Urgent alert! Bilkul mat taalo — {text}, due {due_label}. Abhi utho aur turant shuru karo!", "hi-IN"
     return f"Arre yaar, kal nahi, abhi karna hai! {text}, due {due_label}. Chalo shuru karo!", "hi-IN"
 
 
-def build_source_for_mayura(task: dict[str, Any]) -> str:
+def build_source_for_mayura(
+    task: dict[str, Any],
+    tz_name: str | None = None,
+    nag_level: str | None = None,
+) -> str:
+    eff_tz = tz_name or task.get("timezone") or "UTC"
+    eff_nag = normalize_nag_level_safe(nag_level or task.get("nag_level"))
     text = task["text"].strip()
-    due_label = format_due_for_speech(task["due_at"])
+    due_label = format_due_for_speech(task["due_at"], eff_tz)
+    if eff_nag == "gentle":
+        return f"Gentle reminder: when you are ready, remember to {text}, due {due_label}."[:480]
+    if eff_nag == "full":
+        return f"Urgent alert! Stop delaying right now. You must {text}, due {due_label}. Do it immediately!"[:480]
     return f"Do not delay. Remember to {text}, due {due_label}. Start now!"[:480]
 
 
@@ -707,7 +845,7 @@ def _update_task_fields(task_id: str, updates: dict[str, Any]) -> dict[str, Any]
         for item in tasks:
             if item.get("id") == task_id:
                 item.update(updates)
-                item["updated_at"] = datetime.now().isoformat(timespec="seconds")
+                item["updated_at"] = format_due_iso(datetime.now(timezone.utc).replace(microsecond=0))
                 save_tasks(tasks)
                 return enrich_task(item)
     return None
@@ -744,6 +882,15 @@ async def config() -> dict[str, Any]:
         "languages": [
             {"key": key, "label": info["label"], "code": info["code"]}
             for key, info in REMINDER_LANGUAGES.items()
+        ],
+        "nag_levels": [
+            {
+                "key": key,
+                "label": info["label"],
+                "pace": info["pace"],
+                "description": info["description"],
+            }
+            for key, info in NAG_LEVELS.items()
         ],
     }
 
@@ -968,7 +1115,8 @@ async def sarvam_verify(request: Request) -> Response:
 
 @app.post("/api/parse-time")
 async def parse_time(body: TimeParseRequest) -> dict[str, Any]:
-    return parse_time_words(body.text)
+    _, tz_label = resolve_timezone(body.timezone)
+    return parse_time_words(body.text, tz_name=tz_label)
 
 
 @app.post("/api/transcribe")
@@ -1115,10 +1263,19 @@ async def list_tasks() -> list[dict[str, Any]]:
 
 
 @app.post("/api/tasks/seed")
-async def seed_tasks() -> dict[str, Any]:
+async def seed_tasks(request: Request) -> dict[str, Any]:
     """Load starter demo tasks so first-time judges see value in under 30 seconds (idempotent)."""
-    now = datetime.now().replace(second=0, microsecond=0)
-    now_iso = datetime.now().isoformat(timespec="seconds")
+    body_tz: str | None = None
+    try:
+        raw = await request.body()
+        if raw:
+            parsed = SeedRequest.model_validate_json(raw)
+            body_tz = parsed.timezone
+    except Exception:
+        body_tz = None
+    _, tz_label = resolve_timezone(body_tz)
+    now_utc = datetime.now(timezone.utc).replace(second=0, microsecond=0)
+    now_iso = format_due_iso(datetime.now(timezone.utc).replace(microsecond=0))
     added = 0
     with _tasks_lock:
         tasks = load_tasks()
@@ -1128,15 +1285,19 @@ async def seed_tasks() -> dict[str, Any]:
                 continue
             rem_key = spec["reminder_language"]
             info = REMINDER_LANGUAGES[rem_key]
-            due_dt = now + timedelta(minutes=spec["offset_minutes"])
+            due_dt = now_utc + timedelta(minutes=spec["offset_minutes"])
+            due_iso = format_due_iso(due_dt)
             tasks.append(
                 {
                     "id": uuid.uuid4().hex[:10],
                     "seed_id": spec["seed_id"],
                     "text": spec["text"],
-                    "due_at": format_due_iso(due_dt),
+                    "due_at": due_iso,
+                    "timezone": tz_label,
                     "reminder_language": rem_key,
                     "language_code": info["code"],
+                    "nag_level": DEFAULT_NAG_LEVEL,
+                    "nudge_version": 0,
                     "done": False,
                     "snooze_count": spec["snooze_count"],
                     "last_nudge_text": spec["last_nudge_text"],
@@ -1146,6 +1307,9 @@ async def seed_tasks() -> dict[str, Any]:
                     "last_nudge_latency_ms": None,
                     "last_nudge_language": info["code"],
                     "last_nudge_at": "",
+                    "last_nudge_due_at": due_iso,
+                    "last_nudge_snooze_count": spec["snooze_count"],
+                    "last_nudge_nag_level": DEFAULT_NAG_LEVEL,
                     "created_at": now_iso,
                     "updated_at": now_iso,
                 }
@@ -1181,19 +1345,24 @@ async def create_task(request: Request, body: TaskCreate) -> dict[str, Any]:
     if not text:
         raise HTTPException(status_code=400, detail="Write or speak a task first.")
 
-    due_dt = parse_due_datetime(body.due_at)
+    _, tz_label = resolve_timezone(body.timezone)
+    due_dt = parse_due_datetime(body.due_at, tz_label)
     due_iso = format_due_iso(due_dt)
-    now_iso = datetime.now().isoformat(timespec="seconds")
+    now_iso = format_due_iso(datetime.now(timezone.utc).replace(microsecond=0))
 
     rem_key = normalize_reminder_language(body.reminder_language, body.language_code, text)
     info = REMINDER_LANGUAGES[rem_key]
+    nag_key = validate_nag_level(body.nag_level)
 
     task = {
         "id": uuid.uuid4().hex[:10],
         "text": text,
         "due_at": due_iso,
+        "timezone": tz_label,
         "reminder_language": rem_key,
         "language_code": info["code"],
+        "nag_level": nag_key,
+        "nudge_version": 0,
         "done": False,
         "snooze_count": 0,
         "last_nudge_text": "",
@@ -1203,6 +1372,9 @@ async def create_task(request: Request, body: TaskCreate) -> dict[str, Any]:
         "last_nudge_latency_ms": None,
         "last_nudge_language": "",
         "last_nudge_at": "",
+        "last_nudge_due_at": "",
+        "last_nudge_snooze_count": None,
+        "last_nudge_nag_level": "",
         "created_at": now_iso,
         "updated_at": now_iso,
     }
@@ -1223,28 +1395,46 @@ async def create_task(request: Request, body: TaskCreate) -> dict[str, Any]:
 @app.patch("/api/tasks/{task_id}")
 async def update_task(task_id: str, body: TaskUpdate) -> dict[str, Any]:
     updates: dict[str, Any] = {}
+    invalidate_spoken = False
+    if body.timezone is not None:
+        _, tz_label = resolve_timezone(body.timezone)
+        updates["timezone"] = tz_label
     if body.text is not None:
         cleaned = body.text.strip()
         if not cleaned:
             raise HTTPException(status_code=400, detail="Task text cannot be empty.")
         updates["text"] = cleaned
+        invalidate_spoken = True
     if body.due_at is not None:
-        updates["due_at"] = format_due_iso(parse_due_datetime(body.due_at))
+        updates["due_at"] = format_due_iso(parse_due_datetime(body.due_at, body.timezone))
+        invalidate_spoken = True
     if body.reminder_language is not None:
         rem_key = normalize_reminder_language(body.reminder_language)
         updates["reminder_language"] = rem_key
         updates["language_code"] = REMINDER_LANGUAGES[rem_key]["code"]
+        invalidate_spoken = True
+    if body.nag_level is not None:
+        updates["nag_level"] = validate_nag_level(body.nag_level)
+        invalidate_spoken = True
 
-    updated = _update_task_fields(task_id, updates) if updates else None
     if not updates:
         with _tasks_lock:
             existing = next((t for t in load_tasks() if t.get("id") == task_id), None)
         if not existing:
             raise HTTPException(status_code=404, detail="Task not found.")
         return enrich_task(existing)
-    if not updated:
-        raise HTTPException(status_code=404, detail="Task not found.")
-    return updated
+
+    with _tasks_lock:
+        tasks = load_tasks()
+        for item in tasks:
+            if item.get("id") == task_id:
+                item.update(updates)
+                if invalidate_spoken:
+                    _invalidate_spoken_fields(item)
+                item["updated_at"] = format_due_iso(datetime.now(timezone.utc).replace(microsecond=0))
+                save_tasks(tasks)
+                return enrich_task(item)
+    raise HTTPException(status_code=404, detail="Task not found.")
 
 
 @app.delete("/api/tasks/{task_id}")
@@ -1275,19 +1465,32 @@ async def reopen_task(task_id: str) -> dict[str, Any]:
 
 
 @app.post("/api/tasks/{task_id}/snooze")
-async def snooze_task(task_id: str) -> dict[str, Any]:
+async def snooze_task(request: Request, task_id: str) -> dict[str, Any]:
+    req_tz: str | None = None
+    try:
+        raw = await request.body()
+        if raw:
+            req_tz = SnoozeRequest.model_validate_json(raw).timezone
+    except Exception:
+        req_tz = None
+
     with _tasks_lock:
         tasks = load_tasks()
         for task in tasks:
             if task.get("id") == task_id:
-                current_due = parse_due_datetime(task["due_at"])
-                now = datetime.now().replace(microsecond=0)
-                base_due = current_due if current_due > now else now
-                new_due = base_due + timedelta(minutes=10)
-                task["due_at"] = format_due_iso(new_due)
+                tz_for_task = req_tz or task.get("timezone") or "UTC"
+                _, tz_label = resolve_timezone(tz_for_task)
+                current_due_utc = parse_due_datetime(task["due_at"], tz_label)
+                now_utc = datetime.now(timezone.utc).replace(microsecond=0)
+                base_due_utc = current_due_utc if current_due_utc > now_utc else now_utc
+                new_due_utc = base_due_utc + timedelta(minutes=10)
+                task["due_at"] = format_due_iso(new_due_utc)
+                task["timezone"] = tz_label
                 task["done"] = False
                 task["snooze_count"] = int(task.get("snooze_count", 0)) + 1
-                task["updated_at"] = datetime.now().isoformat(timespec="seconds")
+                # Always invalidate stale spoken text/metadata so the next nudge regenerates for new due_at!
+                _invalidate_spoken_fields(task)
+                task["updated_at"] = format_due_iso(now_utc)
                 save_tasks(tasks)
                 return enrich_task(task)
     raise HTTPException(status_code=404, detail="Task not found.")
@@ -1299,11 +1502,35 @@ async def nudge_task(request: Request, task_id: str) -> Response:
     if limited is not None:
         return limited
 
+    req_tz: str | None = None
+    req_nag: str | None = None
+    try:
+        raw = await request.body()
+        if raw:
+            parsed = NudgeRequest.model_validate_json(raw)
+            req_tz = parsed.timezone
+            req_nag = parsed.nag_level
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid nudge request body.")
+
     with _tasks_lock:
         tasks = load_tasks()
         task = next((t for t in tasks if t.get("id") == task_id), None)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found.")
+
+    eff_tz_raw = req_tz or task.get("timezone") or "UTC"
+    _, eff_tz = resolve_timezone(eff_tz_raw)
+    if req_nag is not None:
+        eff_nag = validate_nag_level(req_nag)
+    else:
+        eff_nag = normalize_nag_level_safe(task.get("nag_level"))
+    nag_cfg = NAG_LEVELS[eff_nag]
+    nudge_version = int(task.get("nudge_version", 0))
+    task_snooze_count = int(task.get("snooze_count", 0))
+    due_at_utc = format_due_iso(parse_due_datetime(task["due_at"], eff_tz))
 
     rem_key = normalize_reminder_language(
         task.get("reminder_language"),
@@ -1311,8 +1538,8 @@ async def nudge_task(request: Request, task_id: str) -> Response:
         task.get("text", ""),
     )
     info = REMINDER_LANGUAGES[rem_key]
-    fallback_text, fallback_code = build_base_reminder(task)
-    now_iso = datetime.now().isoformat(timespec="seconds")
+    fallback_text, fallback_code = build_base_reminder(task, tz_name=eff_tz, nag_level=eff_nag)
+    now_iso = format_due_iso(datetime.now(timezone.utc).replace(microsecond=0))
 
     api_key = get_sarvam_api_key()
     if not api_key:
@@ -1322,6 +1549,8 @@ async def nudge_task(request: Request, task_id: str) -> Response:
         _update_task_fields(
             task_id,
             {
+                "nag_level": eff_nag,
+                "timezone": eff_tz,
                 "last_nudge_text": fallback_text,
                 "last_nudge_note": fallback_note,
                 "last_nudge_provider": "browser-fallback",
@@ -1329,6 +1558,9 @@ async def nudge_task(request: Request, task_id: str) -> Response:
                 "last_nudge_latency_ms": 0,
                 "last_nudge_language": fallback_code,
                 "last_nudge_at": now_iso,
+                "last_nudge_due_at": due_at_utc,
+                "last_nudge_snooze_count": task_snooze_count,
+                "last_nudge_nag_level": eff_nag,
             },
         )
         record_sarvam_call(
@@ -1337,7 +1569,7 @@ async def nudge_task(request: Request, task_id: str) -> Response:
             fallback_code,
             "fallback",
             latency_ms=0,
-            detail="SARVAM_API_KEY not set",
+            detail=f"SARVAM_API_KEY not set (nag={eff_nag})",
         )
         return JSONResponse(
             status_code=503,
@@ -1348,6 +1580,9 @@ async def nudge_task(request: Request, task_id: str) -> Response:
                 "provider": "browser-fallback",
                 "models": ["speechSynthesis"],
                 "language_code": fallback_code,
+                "nag_level": eff_nag,
+                "due_at": due_at_utc,
+                "nudge_version": nudge_version,
             },
         )
 
@@ -1360,7 +1595,7 @@ async def nudge_task(request: Request, task_id: str) -> Response:
 
     async with httpx.AsyncClient(timeout=30.0) as client:
         if info["translate"]:
-            source_text = build_source_for_mayura(task)
+            source_text = build_source_for_mayura(task, tz_name=eff_tz, nag_level=eff_nag)
             translated, mayura_ms = await translate_with_mayura(
                 client, api_key, source_text, info["code"]
             )
@@ -1381,6 +1616,7 @@ async def nudge_task(request: Request, task_id: str) -> Response:
             "language_code": tts_code,
             "model": "bulbul:v3",
             "speaker": "shubh",
+            "pace": nag_cfg["pace"],
             "output_audio_codec": "wav",
         }
 
@@ -1505,6 +1741,8 @@ async def nudge_task(request: Request, task_id: str) -> Response:
     _update_task_fields(
         task_id,
         {
+            "nag_level": eff_nag,
+            "timezone": eff_tz,
             "last_nudge_text": nudge_text,
             "last_nudge_note": fallback_note,
             "last_nudge_provider": "sarvam",
@@ -1512,6 +1750,9 @@ async def nudge_task(request: Request, task_id: str) -> Response:
             "last_nudge_latency_ms": total_ms,
             "last_nudge_language": tts_code,
             "last_nudge_at": now_iso,
+            "last_nudge_due_at": due_at_utc,
+            "last_nudge_snooze_count": task_snooze_count,
+            "last_nudge_nag_level": eff_nag,
         },
     )
 
@@ -1526,6 +1767,9 @@ async def nudge_task(request: Request, task_id: str) -> Response:
             "X-Nudge-Provider": "sarvam",
             "X-Nudge-Models": ",".join(models_used),
             "X-Nudge-Latency-Ms": str(total_ms),
+            "X-Nudge-Due-At": due_at_utc,
+            "X-Nudge-Version": str(nudge_version),
+            "X-Nudge-Nag-Level": eff_nag,
             "Cache-Control": "no-store",
         },
     )

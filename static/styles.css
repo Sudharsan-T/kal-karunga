@@ -656,6 +656,25 @@ h1 {
   flex-wrap: wrap;
 }
 
+.dial-head-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.tz-chip {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--ink);
+  background: var(--surface);
+  color: var(--ink-secondary);
+  white-space: nowrap;
+}
+
 .dial-summary {
   font-family: var(--font-mono);
   font-size: 0.68rem;
@@ -670,7 +689,7 @@ h1 {
 .dial-stage {
   position: relative;
   width: 100%;
-  max-width: 332px;
+  max-width: 344px;
   aspect-ratio: 1 / 1;
   margin: 0 auto;
 }
@@ -683,10 +702,10 @@ h1 {
 
 .dial-cardinal {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   fill: var(--ink);
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
 }
 
 .dial-pins {
@@ -814,13 +833,28 @@ h1 {
 }
 
 @media (max-width: 420px) {
-  .ring-mic-btn {
-    width: 90px;
-    height: 90px;
+  .dial-stage {
+    max-width: 300px;
   }
-  .mic-svg {
+  .dial-pin {
     width: 24px;
     height: 24px;
+    min-height: 24px;
+    font-size: 0.62rem;
+  }
+  .ring-mic-btn {
+    width: 82px;
+    height: 82px;
+  }
+  .mic-svg {
+    width: 22px;
+    height: 22px;
+  }
+  .ring-mic-label {
+    font-size: 0.62rem;
+  }
+  .dial-cardinal {
+    font-size: 14px;
   }
 }
 
@@ -1839,6 +1873,22 @@ select:focus {
   font-size: 0.69rem;
   font-weight: 700;
 }
+
+.meta-nag {
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--ink);
+  background: var(--surface-warm);
+  color: var(--ink);
+}
+
+.meta-nag.is-gentle { background: var(--sage); }
+.meta-nag.is-firm { background: var(--saffron-soft); }
+.meta-nag.is-full { background: var(--sindoor); color: #fffdf9; }
 
 .card-lang-select {
   width: auto;

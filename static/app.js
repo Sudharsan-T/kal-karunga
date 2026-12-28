@@ -166,6 +166,64 @@ function createSvgIcon(kind) {
   return svg;
 }
 
+const USER_TZ = (() => {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+  } catch {
+    return "UTC";
+  }
+})();
+
+const LANG_PREF_KEY = "kal_reminder_language";
+const NAG_PREF_KEY = "kal_nag_level";
+
+function getTzParts(dateOrMs, tz = USER_TZ) {
+  const d = dateOrMs instanceof Date ? dateOrMs : new Date(dateOrMs);
+  const fmt = new Intl.DateTimeFormat("en-CA", {
+    timeZone: tz,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  });
+  const out = {};
+  for (const part of fmt.formatToParts(d)) {
+    if (part.type !== "literal") out[part.type] = Number(part.value);
+  }
+  return out;
+}
+
+function getTzOffsetMs(utcMs, tz = USER_TZ) {
+  const p = getTzParts(utcMs, tz);
+  const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  return asUtc - Math.floor(utcMs / 1000) * 1000;
+}
+
+function localInputToUtcIso(localStr, tz = USER_TZ) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec((localStr || "").trim());
+  if (!m) return localStr;
+  const [, yy, mo, dd, hh, mi, ss] = m;
+  const sec = ss ? Number(ss) : 0;
+  const guessUtc = Date.UTC(Number(yy), Number(mo) - 1, Number(dd), Number(hh), Number(mi), sec);
+  const off1 = getTzOffsetMs(guessUtc, tz);
+  let realUtc = guessUtc - off1;
+  const off2 = getTzOffsetMs(realUtc, tz);
+  if (off2 !== off1) realUtc = guessUtc - off2;
+  const iso = new Date(realUtc).toISOString();
+  return sec !== 0 ? iso.replace(/\.000Z$/, "Z") : iso.replace(/:00\.000Z$/, "Z");
+}
+
+function utcIsoToLocalInput(utcIso, tz = USER_TZ, includeSeconds = false) {
+  const ms = new Date(utcIso).getTime();
+  if (Number.isNaN(ms)) return "";
+  const p = getTzParts(ms, tz);
+  const base = `${p.year}-${pad(p.month)}-${pad(p.day)}T${pad(p.hour)}:${pad(p.minute)}`;
+  return includeSeconds || p.second !== 0 ? `${base}:${pad(p.second)}` : base;
+}
+
 function dueKey(task) {
   return `${task.id}|${task.due_at}`;
 }
@@ -180,8 +238,7 @@ function pad(n) {
 }
 
 function formatDueIso(date, includeSeconds = false) {
-  const base = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-  return includeSeconds ? `${base}:${pad(date.getSeconds())}` : base;
+  return utcIsoToLocalInput(date.toISOString(), USER_TZ, includeSeconds);
 }
 
 function formatLatency(ms) {
@@ -246,7 +303,11 @@ function renderQuickChips() {
     btn.addEventListener("click", async () => {
       taskText.value = item.text;
       if (!userPickedLanguage || item.demo) {
-        reminderLanguage.value = item.lang;
+        if (typeof setActiveLanguage === "function") {
+          setActiveLanguage(item.lang, { userPicked: Boolean(item.demo), persist: true });
+        } else {
+          reminderLanguage.value = item.lang;
+        }
       }
       updateCharCount();
       updateActiveQuickChip();
@@ -342,6 +403,7 @@ function formatDueDisplay(iso) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return d.toLocaleString([], {
+    timeZone: USER_TZ,
     day: "numeric",
     month: "short",
     hour: "numeric",
@@ -360,13 +422,13 @@ async function detectTimeWords(text) {
     const res = await fetch("/api/parse-time", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: cleaned }),
+      body: JSON.stringify({ text: cleaned, timezone: USER_TZ }),
     });
     if (!res.ok || seq !== parseSeq) return;
     const data = await res.json();
     if (seq !== parseSeq) return;
-    if (data.found && data.due_at) {
-      dueAt.value = data.due_at;
+    if (data.found && (data.due_at_local || data.due_at)) {
+      dueAt.value = data.due_at_local || utcIsoToLocalInput(data.due_at, USER_TZ);
       showTimeHint(data.note || "Time is set. You can change it.");
     } else {
       hideTimeHint();
@@ -643,7 +705,11 @@ async function transcribeAudio(blob, filename) {
     updateCharCount();
     updateActiveQuickChip();
     if (reminderLanguage.value === "hinglish" && data.language_code === "ta-IN" && !userPickedLanguage) {
-      reminderLanguage.value = "tanglish";
+      if (typeof setActiveLanguage === "function") {
+        setActiveLanguage("tanglish", { userPicked: false, persist: true });
+      } else {
+        reminderLanguage.value = "tanglish";
+      }
     }
     await detectTimeWords(taskText.value);
     const msNote = data.latency_ms ? ` (${data.latency_ms}ms via ${data.model})` : "";
@@ -750,6 +816,11 @@ async function playNudge(taskId, options = {}) {
   try {
     const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/nudge`, {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        timezone: USER_TZ,
+        nag_level: activeNagLevel,
+      }),
     });
     loadEngineStatus();
 
@@ -1047,6 +1118,12 @@ function renderTasks(tasks) {
       meta.appendChild(snoozeChip);
     }
 
+    const taskNag = task.nag_level || "firm";
+    const nagChip = document.createElement("span");
+    nagChip.className = `meta-nag is-${taskNag}`;
+    nagChip.textContent = task.nag_level_label || (taskNag === "full" ? "Full Nag" : taskNag === "gentle" ? "Gentle" : "Firm");
+    meta.appendChild(nagChip);
+
     card.appendChild(meta);
 
     if (task.last_nudge_text) {
@@ -1186,7 +1263,11 @@ async function loadTasks() {
 async function seedTasks() {
   seedBtn.disabled = true;
   try {
-    const res = await fetch("/api/tasks/seed", { method: "POST" });
+    const res = await fetch("/api/tasks/seed", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ timezone: USER_TZ }),
+    });
     if (!res.ok) {
       showStatus("Could not load sample tasks.", "error");
       return;
@@ -1242,6 +1323,11 @@ async function changeTaskLanguage(taskId, langKey) {
           reminder_language: langKey,
           reminder_language_label: langObj ? langObj.label : langKey,
           language_code: langObj ? langObj.code : t.language_code,
+          last_nudge_text: "",
+          last_nudge_note: "",
+          last_nudge_provider: "",
+          last_nudge_models: [],
+          last_nudge_latency_ms: null,
         }
       : t
   );
@@ -1339,11 +1425,23 @@ async function updateTaskAction(taskId, action) {
   } else if (action === "snooze") {
     const curMs = parseLocalDueMs(target.due_at);
     const baseMs = Number.isNaN(curMs) ? Date.now() : Math.max(curMs, Date.now());
-    const nextIso = formatDueIso(new Date(baseMs + 10 * 60 * 1000));
+    const nextUtcIso = new Date(baseMs + 10 * 60 * 1000).toISOString().replace(/\.000Z$/, "Z");
     currentTasks = sortTasks(
       currentTasks.map((t) =>
         t.id === taskId
-          ? { ...t, due_at: nextIso, done: false, snooze_count: Number(t.snooze_count || 0) + 1 }
+          ? {
+              ...t,
+              due_at: nextUtcIso,
+              done: false,
+              snooze_count: Number(t.snooze_count || 0) + 1,
+              nudge_version: Number(t.nudge_version || 0) + 1,
+              last_nudge_text: "",
+              last_nudge_note: "",
+              last_nudge_provider: "",
+              last_nudge_models: [],
+              last_nudge_latency_ms: null,
+              last_nudge_due_at: "",
+            }
           : t
       )
     );
@@ -1351,9 +1449,15 @@ async function updateTaskAction(taskId, action) {
   renderTasks(currentTasks);
 
   try {
-    const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/${action}`, {
-      method: "POST",
-    });
+    const fetchOpts =
+      action === "snooze"
+        ? {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ timezone: USER_TZ }),
+          }
+        : { method: "POST" };
+    const res = await fetch(`/api/tasks/${encodeURIComponent(taskId)}/${action}`, fetchOpts);
     if (!res.ok) {
       currentTasks = previousTasks;
       const err = await res.json().catch(() => ({}));
@@ -1364,7 +1468,7 @@ async function updateTaskAction(taskId, action) {
     currentTasks = sortTasks(currentTasks.map((t) => (t.id === taskId ? updated : t)));
     const msg =
       action === "snooze"
-        ? "Moved ahead by 10 minutes. I will remind you then."
+        ? "Moved ahead by 10 minutes. Spoken reminder cleared and will regenerate for the new time."
         : action === "reopen"
           ? "Task reopened."
           : "Done. Nice work.";
@@ -1385,10 +1489,6 @@ taskText.addEventListener("input", () => {
   parseTimer = setTimeout(() => {
     detectTimeWords(taskText.value);
   }, 200);
-});
-
-reminderLanguage.addEventListener("change", () => {
-  userPickedLanguage = true;
 });
 
 dueAt.addEventListener("change", () => {
@@ -1415,13 +1515,18 @@ taskForm.addEventListener("submit", async (event) => {
   saveBtn.setAttribute("aria-busy", "true");
   saveLabel.textContent = "Saving…";
   try {
+    const dueUtcIso = localInputToUtcIso(dueAt.value, USER_TZ);
+    const langObj = availableLanguages.find((l) => l.key === reminderLanguage.value);
     const res = await fetch("/api/tasks", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         text,
-        due_at: dueAt.value,
+        due_at: dueUtcIso,
+        timezone: USER_TZ,
         reminder_language: reminderLanguage.value,
+        language_code: langObj ? langObj.code : undefined,
+        nag_level: activeNagLevel,
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -1434,7 +1539,6 @@ taskForm.addEventListener("submit", async (event) => {
       spokenKeys.add(dueKey(data));
     }
     taskText.value = "";
-    userPickedLanguage = false;
     updateCharCount();
     updateActiveQuickChip();
     setDefaultDueTime();
@@ -1505,19 +1609,22 @@ const LANGUAGE_RAIL_ITEMS = [
 const NAG_LEVELS = {
   gentle: {
     label: "Gentle",
-    preview: "Gentle nudge: calm pulse on the ring. Visual tone preview (backend Sarvam prompt stays locked).",
+    preview: "Gentle nudge: calm wording & 0.92× Bulbul pace. Saved per task and sent to Sarvam.",
   },
   firm: {
     label: "Firm",
-    preview: "Firm nudge: clear reminder + amber ring glow. Visual tone preview (backend Sarvam prompt stays locked).",
+    preview: "Firm nudge: direct start-now wording & 1.0× Bulbul pace. Saved per task and sent to Sarvam.",
   },
   full: {
     label: "Full Nag",
-    preview: "Full Nag: rapid sindoor pulse on overdue pins! Visual tone preview (backend Sarvam prompt stays locked).",
+    preview: "Full Nag: urgent alert wording & 1.12× Bulbul pace + rapid ring pulse. Saved per task and sent to Sarvam.",
   },
 };
 
+let activeNagLevel = "firm";
+
 const liveClockPill = document.getElementById("liveClockPill");
+const tzBadge = document.getElementById("tzBadge");
 const dialCard = document.querySelector(".dial-card");
 const dialTicks = document.getElementById("dialTicks");
 const dialNowHand = document.getElementById("dialNowHand");
@@ -1542,17 +1649,43 @@ const jumpComposeCta = document.getElementById("jumpComposeCta");
 
 function readSavedNag() {
   try {
-    const val = localStorage.getItem("kal_nag_level");
+    const val = localStorage.getItem(NAG_PREF_KEY);
     return val && NAG_LEVELS[val] ? val : "firm";
   } catch {
     return "firm";
   }
 }
 
+function readSavedLanguage() {
+  try {
+    const val = localStorage.getItem(LANG_PREF_KEY);
+    return val && LANGUAGE_RAIL_ITEMS.some((item) => item.key === val) ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+function setActiveLanguage(langKey, options = {}) {
+  const { userPicked = false, persist = true } = options;
+  const item = LANGUAGE_RAIL_ITEMS.find((entry) => entry.key === langKey);
+  if (!item) return;
+  if (reminderLanguage) reminderLanguage.value = item.key;
+  if (userPicked) userPickedLanguage = true;
+  if (persist) {
+    try {
+      localStorage.setItem(LANG_PREF_KEY, item.key);
+    } catch {
+      // Ignore storage privacy mode
+    }
+  }
+  syncActiveLanguageRail();
+}
+
 function setNagLevel(level) {
   if (!NAG_LEVELS[level]) return;
+  activeNagLevel = level;
   try {
-    localStorage.setItem("kal_nag_level", level);
+    localStorage.setItem(NAG_PREF_KEY, level);
   } catch {
     // Ignore storage privacy mode
   }
@@ -1578,13 +1711,13 @@ function buildDialTicks() {
   for (let h = 0; h < 24; h++) {
     const angle = (h / 24) * Math.PI * 2 - Math.PI / 2;
     const isMajor = h % 6 === 0;
-    const rOuter = 152;
-    const rInner = isMajor ? 132 : h % 3 === 0 ? 137 : 143;
+    const rOuter = 142;
+    const rInner = isMajor ? 123 : h % 3 === 0 ? 128 : 134;
     const line = document.createElementNS(ns, "line");
-    line.setAttribute("x1", (190 + Math.cos(angle) * rInner).toFixed(1));
-    line.setAttribute("y1", (190 + Math.sin(angle) * rInner).toFixed(1));
-    line.setAttribute("x2", (190 + Math.cos(angle) * rOuter).toFixed(1));
-    line.setAttribute("y2", (190 + Math.sin(angle) * rOuter).toFixed(1));
+    line.setAttribute("x1", (210 + Math.cos(angle) * rInner).toFixed(1));
+    line.setAttribute("y1", (210 + Math.sin(angle) * rInner).toFixed(1));
+    line.setAttribute("x2", (210 + Math.cos(angle) * rOuter).toFixed(1));
+    line.setAttribute("y2", (210 + Math.sin(angle) * rOuter).toFixed(1));
     line.setAttribute("stroke", "#1B140E");
     line.setAttribute("stroke-width", isMajor ? "2.6" : "1.3");
     line.setAttribute("stroke-linecap", "round");
@@ -1595,16 +1728,19 @@ function buildDialTicks() {
 
 function updateLiveClock() {
   const now = new Date();
+  if (tzBadge) tzBadge.textContent = USER_TZ;
   if (liveClockPill) {
     liveClockPill.textContent = now.toLocaleTimeString([], {
+      timeZone: USER_TZ,
       hour: "numeric",
       minute: "2-digit",
     });
   }
-  const frac = (now.getHours() + now.getMinutes() / 60 + now.getSeconds() / 3600) / 24;
+  const p = getTzParts(now, USER_TZ);
+  const frac = (p.hour + p.minute / 60 + p.second / 3600) / 24;
   const angle = frac * Math.PI * 2 - Math.PI / 2;
-  const hx = (190 + Math.cos(angle) * 124).toFixed(1);
-  const hy = (190 + Math.sin(angle) * 124).toFixed(1);
+  const hx = (210 + Math.cos(angle) * 114).toFixed(1);
+  const hy = (210 + Math.sin(angle) * 114).toFixed(1);
   if (dialNowHand) {
     dialNowHand.setAttribute("x2", hx);
     dialNowHand.setAttribute("y2", hy);
@@ -1630,11 +1766,11 @@ function renderDialPins(tasks) {
     if (isDue) dueCount += 1;
     if (Number.isNaN(dueMs)) return;
 
-    const d = new Date(dueMs);
-    const frac = (d.getHours() + d.getMinutes() / 60) / 24;
+    const p = getTzParts(dueMs, USER_TZ);
+    const frac = (p.hour + p.minute / 60) / 24;
     const angle = frac * Math.PI * 2 - Math.PI / 2;
-    // Slightly stagger pins radially so overlapping times stay clickable
-    const radiusPct = idx % 2 === 0 ? 37.3 : 32.0;
+    // Matches r=132 inside 420x420 SVG (31.4%) staggered cleanly to 25.6% for crowded hours
+    const radiusPct = idx % 2 === 0 ? 31.4 : 25.6;
     const xPct = 50 + Math.cos(angle) * radiusPct;
     const yPct = 50 + Math.sin(angle) * radiusPct;
 
@@ -1644,7 +1780,11 @@ function renderDialPins(tasks) {
     pin.style.left = `${xPct.toFixed(2)}%`;
     pin.style.top = `${yPct.toFixed(2)}%`;
     pin.textContent = String(idx + 1);
-    const labelTime = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const labelTime = new Date(dueMs).toLocaleTimeString([], {
+      timeZone: USER_TZ,
+      hour: "numeric",
+      minute: "2-digit",
+    });
     pin.setAttribute("title", `${task.text} (${labelTime})`);
     pin.setAttribute("aria-label", `Task ${idx + 1}: ${task.text} at ${labelTime}`);
     pin.addEventListener("click", () => {
@@ -1735,12 +1875,10 @@ function renderLanguageRail() {
     btn.appendChild(nativeSpan);
     btn.appendChild(codeSpan);
     btn.addEventListener("click", async () => {
-      reminderLanguage.value = item.key;
-      userPickedLanguage = true;
+      setActiveLanguage(item.key, { userPicked: true, persist: true });
       taskText.value = item.phrase;
       updateCharCount();
       updateActiveQuickChip();
-      syncActiveLanguageRail();
       await detectTimeWords(item.phrase);
       showStatus(
         `${item.label} voice selected with sample phrase. Edit or speak your own, then Save & Play Nudge.`,
@@ -1767,11 +1905,9 @@ if (ringMicBtn) {
 if (heroDemoBtn) {
   heroDemoBtn.addEventListener("click", async () => {
     taskText.value = "Amma ku call pannanum in 15 seconds";
-    reminderLanguage.value = "ta";
-    userPickedLanguage = true;
+    setActiveLanguage("ta", { userPicked: true, persist: true });
     updateCharCount();
     updateActiveQuickChip();
-    syncActiveLanguageRail();
     await detectTimeWords(taskText.value);
     const comp = document.getElementById("composerSection");
     if (comp) comp.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -1787,7 +1923,7 @@ if (jumpComposeCta) {
 }
 
 reminderLanguage.addEventListener("change", () => {
-  syncActiveLanguageRail();
+  setActiveLanguage(reminderLanguage.value, { userPicked: true, persist: true });
 });
 
 async function init() {
@@ -1796,6 +1932,12 @@ async function init() {
   setInterval(updateLiveClock, 15000);
   setNagLevel(readSavedNag());
   renderLanguageRail();
+  const savedLang = readSavedLanguage();
+  if (savedLang) {
+    setActiveLanguage(savedLang, { userPicked: true, persist: false });
+  } else {
+    syncActiveLanguageRail();
+  }
   renderQuickChips();
   setDefaultDueTime();
   updateCharCount();

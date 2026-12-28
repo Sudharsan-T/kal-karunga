@@ -46,7 +46,22 @@ def run_checks() -> None:
             )
         print(f"OK | {text!r} -> {result['due_at']} | {result['note'] or '(no time note)'}")
 
-    print(f"\nAll {len(cases)} time word checks passed.")
+    # Timezone-aware checks (non-IST America/New_York and UTC, no IST hardcoding)
+    ny_now = datetime(2026, 12, 26, 13, 0, 0)  # Dec 26 1:00 PM EST (UTC-5)
+    ny_res = parse_time_words("kal shaam 6 baje gym", now=ny_now, tz_name="America/New_York")
+    assert ny_res["timezone"] == "America/New_York"
+    assert ny_res["due_at_local"] == "2026-12-27T18:00", ny_res
+    assert ny_res["due_at_utc"] == "2026-12-27T23:00Z", ny_res
+    assert ny_res["due_at"] == "2026-12-27T23:00Z", ny_res
+    print(f"OK | NY TZ 'kal shaam 6 baje gym' -> local={ny_res['due_at_local']} utc={ny_res['due_at_utc']}")
+
+    utc_res = parse_time_words("kal shaam 6 baje gym", now=ny_now, tz_name="UTC")
+    assert utc_res["timezone"] == "UTC"
+    assert utc_res["due_at_local"] == "2026-12-27T18:00", utc_res
+    assert utc_res["due_at_utc"] == "2026-12-27T18:00Z", utc_res
+    print(f"OK | UTC TZ 'kal shaam 6 baje gym' -> local={utc_res['due_at_local']} utc={utc_res['due_at_utc']}")
+
+    print(f"\nAll {len(cases) + 2} time word & timezone checks passed.")
 
 
 if __name__ == "__main__":

@@ -1,35 +1,41 @@
-# Kal Karunga — Under-3-Minute Demo Script (Exact Clicks)
+# Kal Karunga — Under-3-Minute Demo Script (v5 Voice Alarm Dial)
 
-## Pre-Demo Prep (60 sec before)
-1. Open `https://kal-karunga.onrender.com/` (after confirming Render deployed `main`!) or run locally with `uvicorn app:app --reload` at `http://127.0.0.1:8000`.
-2. Confirm top-right pill reads **Sarvam live** (olive dot). Turn system volume up.
-3. Keep `https://sudharsan-t.github.io/kal-karunga/` open in tab 2 as zero-key backup.
-4. Start with an empty task list (or 1–2 tasks) so the empty-state CTA and warm-paper layout read clearly.
+## Pre-Demo Prep (60 sec before recording)
+1. Open `https://kal-karunga.onrender.com/` (wait once if Render free-tier wakes from cold start) **or** run locally with `uvicorn app:app --reload` at `http://127.0.0.1:8000`.
+2. Confirm top-right status pill reads **Sarvam live** (sage green dot) and the clock pill shows your local time. Turn system volume up.
+3. Confirm the **24H Voice Reminder Ring** shows your browser's IANA timezone chip (e.g., `America/New_York` or `Asia/Kolkata`).
+4. Start with an empty queue (or 1–2 tasks) so the **Done Streak** empty state and **Load 3 sample tasks** CTA read clearly.
 
 ---
 
-## Script (~2 min 15 sec)
+## Shot List & Exact Script (~2 min 15 sec)
 
-### 1. Problem & Hero (0:00–0:20)
-- **Show:** Hero (*"Say it in Tanglish. Hear it in your language."*) + proof strip (`3 live`, `12`, `1 phrase`, `Built-in`) + **Without / With Kal Karunga** strip.
-- **Say:** *"Most reminder apps force Indian users into formal English forms and silent notifications we ignore. Kal Karunga lets you speak one Tanglish or Hinglish sentence and speaks the reminder back aloud in your chosen Indian language — using Saaras, Mayura, and Bulbul."*
+### Shot 1 — Ring-First Hero & Problem (0:00–0:25)
+- **Show:** Full `1280×800` hero — left headline (*"Say it in Tanglish. Your clock talks back."*), **Done Streak**, **Nag Level** (`SYNCED TO SERVER`), right **24H Voice Reminder Ring** with live clock hand & center **SPEAK** mic button.
+- **Say:** *"Most reminder apps force Indian speakers into formal English forms and silent notifications we ignore. Kal Karunga is a 24-hour voice alarm dial built on Sarvam Saaras, Mayura, and Bulbul — and everything runs in your browser's exact timezone."*
 
-### 2. One-Click Value + Voice Capture + Time Parse (0:20–0:55)
-- **Click:** **Speak Task**, say *"naalaiku kaalaila amma ku call pannanum"*, click **Stop Recording** *(or press `Esc`; fallback if mic flaky: click **Tanglish → Tamil** chip under Quick try)*.
-- **Point at:** Filled **Task** box, amber time-hint pill (`I heard naalaiku kaalaila`), auto-picked **Due time** (`9:00 AM` tomorrow).
-- **Say:** *"Sarvam Saaras (`saaras:v4`, codemix) transcribes natural Tanglish right into the box. Our parser understands Tanglish/Hinglish day words, script digits, negated `kal nahi`, and relative times like `in 15 seconds`."*
+### Shot 2 — Language Rail + Voice Capture + Time Parse (0:25–0:55)
+- **Click:** Tap the **தமிழ் (Tamil)** chip on the **Language Rail** — point out the composer dropdown syncing to **Tamil** automatically and persisting across reload.
+- **Click:** Center **SPEAK** mic button on the dial, say *"naalaiku kaalaila amma ku call pannanum"*, tap **Stop** *(fallback if mic unavailable: tap **Tanglish → Tamil** quick-try chip)*.
+- **Point at:** Filled **Task** box, time-hint pill (`I heard naalaiku kaalaila`), auto-picked **Due time** (`9:00 AM` local wall-clock, stored as canonical UTC `Z`).
 
-### 3. Mayura Rewrite + Bulbul Audio + Live Language Switch (0:55–1:30)
-- **Click:** **Speak reminder in** → **Tamil** → **Save & Play Nudge** *(or `Ctrl/Cmd + Enter`)*.
-- **Wait for:** Audio to play aloud via Bulbul and the card provenance badge (`Sarvam · mayura:v1 + bulbul:v3 · ...ms`) to appear.
-- **Click:** On that task card, switch the inline language dropdown from **Tamil** to **Telugu** → click **Nudge**.
-- **Say:** *"Mayura (`mayura:v1`) rewrites the reminder in colloquial Tamil, then Telugu, and Bulbul (`bulbul:v3`, `shubh`) speaks it immediately. Every card shows the exact Sarvam models and latency."*
+### Shot 3 — Real Nag Levels + Mayura + Bulbul Live Audio (0:55–1:30)
+- **Click:** Switch **Nag Level** from **Gentle** → **Firm** → **Full Nag** — point at the ring glow turning urgent sindoor and copy showing real `0.92×` / `1.0×` / `1.12×` Bulbul pace.
+- **Click:** **Save & Play Nudge** (`Ctrl/Cmd + Enter`).
+- **Wait for:** Bulbul WAV audio plays aloud and the task card renders `Full Nag` badge + `Sarvam · mayura:v1 + bulbul:v3 · ...ms` provenance chip + new pin on the 24H dial.
 
-### 4. Auto-Due Loop + Actions (1:30–1:55)
-- **Click:** **Demo 15s** chip → **Save & Play Nudge** (mention it fires automatically in 15s while page stays open), OR click **Snooze +10m**, **Done**, **Done** filter tab, **Reopen**, and trash **Delete** icon on a sample task.
-- **Say:** *"Snooze and Done update optimistically with server persistence; overdue reminders speak once without spamming old tasks."*
+### Shot 4 — Snooze Invalidation + Done Streak (1:30–1:55)
+- **Click:** **Snooze +10m** on the task card — point out old spoken reminder words clearing immediately (never replaying stale audio!).
+- **Click:** **Nudge** — fresh Mayura + Bulbul speech plays with the new **`+10m`** due time.
+- **Click:** **Done** — point at the **Done Streak** card igniting saffron with the real queue count & `% cleared`, and the pin turning sage on the 24H ring.
 
-### 5. Undeniable Sarvam Engine Proof (1:55–2:15)
-- **Click:** Top nav **Engine** link → click **Verify Pipeline**.
-- **Point at:** Green box `All 3 Sarvam APIs verified live` + per-stage latency pills + **Recent call log** (zero secrets/audio stored).
-- **Say:** *"Judges can verify all three Sarvam APIs live right here — or via `/api/health` and `/api/sarvam/status`. Thank you!"*
+### Shot 5 — Sarvam Engine Proof (1:55–2:15)
+- **Click:** Top nav **Engine** → **Verify Pipeline**.
+- **Point at:** 3 model cards (`saaras:v4`, `mayura:v1`, `bulbul:v3`), sage verification box, latency pills, and sanitized **Recent call log** (zero secrets or raw audio).
+- **Say:** *"Every metric, model call, and latency is verifiable live right here — thank you!"*
+
+---
+
+## Automated Recording Status
+- A real silent browser UI walkthrough of the v5 interface is generated locally at `demo/kal-karunga-v5-demo.mp4` via Playwright `recordVideo` + `ffmpeg`.
+- **What remains for a human recording:** Record with a real microphone & live `SARVAM_API_KEY` on Render so Saaras STT transcription and Bulbul audible voice playback are heard directly in the final submission video, then upload the MP4 to GitHub Releases.

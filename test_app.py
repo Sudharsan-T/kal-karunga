@@ -81,7 +81,7 @@ def run_api_checks() -> None:
 
                 # 3. Parse-time understands Tanglish locative + relative duration
                 p1 = client.post("/api/parse-time", json={"text": "naalaiku kaalaila amma ku call pannanum"}).json()
-                assert p1["found"] is True and p1["due_at"].endswith("T09:00")
+                assert p1["found"] is True and p1["due_at"].endswith("T09:00Z") and p1["due_at_local"].endswith("T09:00")
                 p2 = client.post("/api/parse-time", json={"text": "call amma in 15 seconds"}).json()
                 assert p2["found"] is True and p2["relative"] is True
 
@@ -134,7 +134,8 @@ def run_api_checks() -> None:
                 assert patched.status_code == 200 and patched.json()["reminder_language"] == "te"
 
                 snoozed = client.post(f"/api/tasks/{tid}/snooze").json()
-                assert snoozed["snooze_count"] == 1 and snoozed["due_at"] == "2026-12-29T18:10"
+                assert snoozed["snooze_count"] == 1 and snoozed["due_at"] == "2026-12-29T18:10Z"
+                assert snoozed["last_nudge_text"] == "" and snoozed["nudge_version"] >= 1
 
                 assert client.post(f"/api/tasks/{tid}/done").json()["done"] is True
                 assert client.post(f"/api/tasks/{tid}/reopen").json()["done"] is False
@@ -307,7 +308,131 @@ def run_api_checks() -> None:
                 assert r_429.status_code == 429, f"Expected 429 after {limit} verify calls, got {r_429.status_code}"
                 assert int(r_429.headers.get("retry-after", "0")) >= 1
 
-        print("All 13 API, Sarvam integration & security regression check groups passed.")
+            # 14. Timezone consistency (America/New_York & UTC, canonical UTC 'Z' storage)
+            kk.reset_rate_limits()
+            ny_parse = sec_client.post(
+                "/api/parse-time",
+                json={"text": "kal shaam 6 baje gym", "timezone": "America/New_York"},
+            )
+            assert ny_parse.status_code == 200
+            ny_p = ny_parse.json()
+            assert ny_p["timezone"] == "America/New_York"
+            assert ny_p["due_at_local"].endswith("T18:00"), ny_p
+            assert ny_p["due_at"].endswith("T23:00Z"), ny_p
+
+            tz_task_res = sec_client.post(
+                "/api/tasks",
+                json={
+                    "text": "Call Amma NY test",
+                    "due_at": "2027-01-15T23:00Z",  # 6:00 PM EST in America/New_York
+                    "timezone": "America/New_York",
+                    "reminder_language": "tanglish",
+                    "nag_level": "gentle",
+                },
+            )
+            assert tz_task_res.status_code == 201, tz_task_res.text
+            tz_task = tz_task_res.json()
+            assert tz_task["due_at"] == "2027-01-15T23:00Z"
+            assert tz_task["timezone"] == "America/New_York"
+            assert tz_task["nag_level"] == "gentle"
+            # Spoken reminder time MUST render in America/New_York (6:00 PM), NOT UTC (11:00 PM) or IST!
+            ny_spoken = kk.format_due_for_speech(tz_task["due_at"], "America/New_York")
+            utc_spoken = kk.format_due_for_speech(tz_task["due_at"], "UTC")
+            assert "6:00 PM" in ny_spoken, f"Expected 6:00 PM NY speech, got {ny_spoken!r}"
+            assert "11:00 PM" in utc_spoken, f"Expected 11:00 PM UTC speech, got {utc_spoken!r}"
+
+            # 15. Stale spoken invalidation after snooze (must regenerate for new due_at!)
+            captured_mayura: list[str] = []
+            captured_tts: list[dict] = []
+
+            def tracking_sarvam_handler(url, kwargs):
+                if url == kk.SARVAM_TRANSLATE_URL:
+                    src = kwargs["json"]["input"]
+                    captured_mayura.append(src)
+                    return _mock_response(200, {"translated_text": f"TA::{src}"})
+                if url == kk.SARVAM_TTS_URL:
+                    body = kwargs["json"]
+                    captured_tts.append(body)
+                    return _mock_response(200, {"audios": [base64.b64encode(FAKE_WAV).decode()]})
+                raise AssertionError(f"Unexpected URL: {url}")
+
+            ta_task = sec_client.post(
+                "/api/tasks",
+                json={
+                    "text": "Drink water",
+                    "due_at": "2027-01-15T23:00Z",  # 6:00 PM EST
+                    "timezone": "America/New_York",
+                    "reminder_language": "ta",
+                    "nag_level": "gentle",
+                },
+            ).json()
+
+            with (
+                patch.object(kk, "get_sarvam_api_key", return_value=FAKE_KEY),
+                patch.object(kk.httpx, "AsyncClient", lambda *a, **kw: _FakeAsyncClient(tracking_sarvam_handler)),
+            ):
+                n1 = sec_client.post(f"/api/tasks/{ta_task['id']}/nudge", json={"timezone": "America/New_York"})
+                assert n1.status_code == 200
+                assert "6:00 PM" in captured_mayura[-1], captured_mayura[-1]
+                assert "Gentle reminder" in captured_mayura[-1], captured_mayura[-1]
+                assert captured_tts[-1]["pace"] == 0.92
+                assert n1.headers.get("x-nudge-nag-level") == "gentle"
+                assert n1.headers.get("x-nudge-due-at") == "2027-01-15T23:00Z"
+
+                # Snooze +10m -> MUST clear stale spoken text & bump nudge_version
+                snz = sec_client.post(
+                    f"/api/tasks/{ta_task['id']}/snooze",
+                    json={"timezone": "America/New_York"},
+                ).json()
+                assert snz["due_at"] == "2027-01-15T23:10Z", snz
+                assert snz["last_nudge_text"] == "", f"Stale spoken text was not cleared on snooze: {snz['last_nudge_text']!r}"
+                assert snz["nudge_version"] == 1
+                assert snz["spoken_stale"] is False
+
+                # Re-nudge after snooze -> MUST regenerate Mayura & Bulbul with NEW time (6:10 PM)
+                n2 = sec_client.post(f"/api/tasks/{ta_task['id']}/nudge", json={"timezone": "America/New_York"})
+                assert n2.status_code == 200
+                assert "6:10 PM" in captured_mayura[-1], captured_mayura[-1]
+                assert "6:00 PM" not in captured_mayura[-1], captured_mayura[-1]
+                assert n2.headers.get("x-nudge-due-at") == "2027-01-15T23:10Z"
+                assert n2.headers.get("x-nudge-version") == "1"
+
+                # 16. Real backend Nag Level differences (firm & full) + invalid rejected with 400
+                n_firm = sec_client.post(
+                    f"/api/tasks/{ta_task['id']}/nudge",
+                    json={"timezone": "America/New_York", "nag_level": "firm"},
+                )
+                assert n_firm.status_code == 200
+                assert "Do not delay" in captured_mayura[-1], captured_mayura[-1]
+                assert captured_tts[-1]["pace"] == 1.0
+                assert n_firm.headers.get("x-nudge-nag-level") == "firm"
+
+                n_full = sec_client.post(
+                    f"/api/tasks/{ta_task['id']}/nudge",
+                    json={"timezone": "America/New_York", "nag_level": "full"},
+                )
+                assert n_full.status_code == 200
+                assert "Urgent alert!" in captured_mayura[-1], captured_mayura[-1]
+                assert captured_tts[-1]["pace"] == 1.12
+                assert n_full.headers.get("x-nudge-nag-level") == "full"
+
+                bad_nag_create = sec_client.post(
+                    "/api/tasks",
+                    json={
+                        "text": "Invalid nag test",
+                        "due_at": "2027-01-15T23:00Z",
+                        "nag_level": "nuclear",
+                    },
+                )
+                assert bad_nag_create.status_code == 400
+
+                bad_nag_nudge = sec_client.post(
+                    f"/api/tasks/{ta_task['id']}/nudge",
+                    json={"nag_level": "scream"},
+                )
+                assert bad_nag_nudge.status_code == 400
+
+        print("All 16 API, Sarvam, security, timezone, snooze-invalidation & nag check groups passed.")
     finally:
         kk.DATA_DIR = orig_data_dir
         kk.TASKS_FILE = orig_tasks_file

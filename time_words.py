@@ -1,8 +1,20 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+
+def resolve_timezone(tz_name: str | None) -> tuple[ZoneInfo, str]:
+    """Validate an IANA timezone name; default safely to UTC (never hardcode IST)."""
+    raw = (tz_name or "").strip()
+    if raw:
+        try:
+            return ZoneInfo(raw), raw
+        except (ZoneInfoNotFoundError, ValueError, KeyError):
+            pass
+    return ZoneInfo("UTC"), "UTC"
 
 # Simple word maps for English, Hinglish, and Tanglish spoken numbers (1 to 12)
 NUMBER_WORDS: dict[str, int] = {
@@ -237,19 +249,60 @@ def _apply_period_to_hour(hour: int, ampm: str | None, period: str | None) -> in
     return hour
 
 
-def parse_time_words(text: str, now: datetime | None = None) -> dict[str, Any]:
-    """Read day, part of day, clock, and relative duration words from English, Hinglish, or Tanglish."""
-    if not text or not text.strip():
-        return {"found": False, "due_at": None, "note": ""}
+def parse_time_words(
+    text: str,
+    now: datetime | None = None,
+    tz_name: str | None = None,
+) -> dict[str, Any]:
+    """Read day, part of day, clock, and relative duration words from English, Hinglish, or Tanglish.
 
-    if now is None:
-        now = datetime.now()
+    When `tz_name` is supplied, wall-clock words are resolved in that IANA timezone and the
+    response includes canonical UTC instant `due_at_utc` (ending in 'Z'), `due_at_local`,
+    and validated `timezone`.
+    """
+    if not text or not text.strip():
+        return {"found": False, "due_at": None, "due_at_utc": None, "due_at_local": None, "note": ""}
+
+    tz_obj: ZoneInfo | None = None
+    tz_label: str | None = None
+    if tz_name is not None:
+        tz_obj, tz_label = resolve_timezone(tz_name)
+        if now is None:
+            now_local = datetime.now(tz_obj).replace(tzinfo=None)
+        elif now.tzinfo is not None:
+            now_local = now.astimezone(tz_obj).replace(tzinfo=None)
+        else:
+            now_local = now
+        now = now_local
+    elif now is None:
+        tz_obj, tz_label = ZoneInfo("UTC"), "UTC"
+        now = datetime.now(tz_obj).replace(tzinfo=None)
+    elif now.tzinfo is not None:
+        tz_obj = now.tzinfo if isinstance(now.tzinfo, ZoneInfo) else None
+        now = now.replace(tzinfo=None)
+
+    def _finalize(res: dict[str, Any]) -> dict[str, Any]:
+        if not res.get("found") or not res.get("due_at"):
+            return res
+        local_str = str(res["due_at"])
+        if tz_obj is not None and tz_label is not None:
+            local_dt = datetime.fromisoformat(local_str).replace(tzinfo=tz_obj)
+            utc_dt = local_dt.astimezone(timezone.utc)
+            fmt_utc = "%Y-%m-%dT%H:%M:%SZ" if utc_dt.second != 0 else "%Y-%m-%dT%H:%MZ"
+            res["due_at_local"] = local_str
+            res["due_at_utc"] = utc_dt.strftime(fmt_utc)
+            res["timezone"] = tz_label
+            # When caller explicitly asks for timezone-aware resolution, keep due_at unambiguous UTC!
+            if tz_name is not None:
+                res["due_at"] = res["due_at_utc"]
+        return res
+
     cleaned = _normalize_text(text)
 
     # Check explicit relative phrases first ("in 10 seconds", "2 min mein", "5 nimishathula")
     rel = _parse_relative_time(cleaned, now)
     if rel is not None:
-        return rel
+        return _finalize(rel)
 
     base = now.replace(second=0, microsecond=0)
     cleaned_for_day = _NEGATED_TOMORROW.sub(" ", cleaned)
@@ -326,7 +379,7 @@ def parse_time_words(text: str, now: datetime | None = None) -> dict[str, Any]:
     else:
         note = f"I heard {heard}. Time is set. You can change it."
 
-    return {
+    return _finalize({
         "found": True,
         "due_at": candidate.strftime("%Y-%m-%dT%H:%M"),
         "note": note,
@@ -335,4 +388,4 @@ def parse_time_words(text: str, now: datetime | None = None) -> dict[str, Any]:
         "relative": False,
         "moved_to_tomorrow": moved_to_tomorrow,
         "passed_today": passed_today,
-    }
+    })

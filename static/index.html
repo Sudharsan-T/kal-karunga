@@ -20,7 +20,7 @@
       href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=IBM+Plex+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/static/styles.css?v=4" />
+    <link rel="stylesheet" href="/static/styles.css?v=5" />
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -71,7 +71,7 @@
               <span class="eyebrow-dot" aria-hidden="true"></span>
               <span>Saaras · Mayura · Bulbul</span>
             </span>
-            <span class="mono-tag is-turmeric">12 INDIAN LANGUAGES</span>
+            <span class="mono-tag is-turmeric">10 INDIC + TANGLISH &amp; HINGLISH</span>
           </div>
 
           <h1 id="heroHeading">Say it in Tanglish.<br />Your clock talks back.</h1>
@@ -112,7 +112,7 @@
             <article class="nag-card" aria-labelledby="nagHeading">
               <div class="streak-top">
                 <span id="nagHeading" class="mini-label">NAG LEVEL</span>
-                <span class="nag-state-tag" id="nagStateTag">TONE PREVIEW</span>
+                <span class="nag-state-tag" id="nagStateTag">SYNCED TO SERVER</span>
               </div>
               <div class="nag-options" role="radiogroup" aria-label="Nudge intensity level">
                 <button type="button" class="nag-btn" role="radio" data-nag="gentle" aria-checked="false">
@@ -129,7 +129,7 @@
                 </button>
               </div>
               <p class="nag-preview" id="nagPreview">
-                Firm nudge: clear reminder + urgent ring glow. Visual tone preview (backend Sarvam prompt stays locked).
+                Firm nudge: direct start-now wording &amp; 1.0× Bulbul pace. Saved per task and sent to Sarvam.
               </p>
             </article>
           </div>
@@ -145,16 +145,19 @@
           <div class="dial-card" aria-label="24-hour voice reminder ring">
             <div class="dial-head">
               <span class="mini-label">24H VOICE REMINDER RING</span>
-              <span class="dial-summary" id="dialSummary">0 scheduled · 0 due</span>
+              <span class="dial-head-badges">
+                <span class="tz-chip" id="tzBadge" title="Active display timezone">UTC</span>
+                <span class="dial-summary" id="dialSummary">0 scheduled · 0 due</span>
+              </span>
             </div>
 
             <div class="dial-stage" id="dialStage">
-              <svg class="dial-svg" viewBox="0 0 380 380" role="img" aria-label="Circular 24-hour clock ring with tasks plotted by due time">
+              <svg class="dial-svg" viewBox="0 0 420 420" role="img" aria-label="Circular 24-hour clock ring with tasks plotted by due time">
                 <!-- Outer solid rim -->
-                <circle cx="190" cy="190" r="158" fill="#FAF3E3" stroke="#1B140E" stroke-width="3" />
+                <circle cx="210" cy="210" r="148" fill="#FAF3E3" stroke="#1B140E" stroke-width="3" />
                 <!-- Daylight / Night arcs -->
                 <path
-                  d="M 190 48 A 142 142 0 0 1 190 332"
+                  d="M 210 78 A 132 132 0 0 1 210 342"
                   fill="none"
                   stroke="#FFD166"
                   stroke-width="10"
@@ -162,7 +165,7 @@
                   opacity="0.6"
                 />
                 <path
-                  d="M 190 332 A 142 142 0 0 1 190 48"
+                  d="M 210 342 A 132 132 0 0 1 210 78"
                   fill="none"
                   stroke="#E8D8BE"
                   stroke-width="10"
@@ -171,9 +174,9 @@
                 />
                 <!-- Track dashed circle -->
                 <circle
-                  cx="190"
-                  cy="190"
-                  r="142"
+                  cx="210"
+                  cy="210"
+                  r="132"
                   fill="none"
                   stroke="#1B140E"
                   stroke-width="1.5"
@@ -185,20 +188,20 @@
                 <!-- Live current-time hand -->
                 <line
                   id="dialNowHand"
-                  x1="190"
-                  y1="190"
-                  x2="190"
-                  y2="62"
+                  x1="210"
+                  y1="210"
+                  x2="210"
+                  y2="92"
                   stroke="#E04F33"
                   stroke-width="3"
                   stroke-linecap="round"
                 />
-                <circle id="dialNowDot" cx="190" cy="62" r="5" fill="#E04F33" stroke="#1B140E" stroke-width="1.5" />
-                <!-- Cardinal 24h labels -->
-                <text x="190" y="24" text-anchor="middle" class="dial-cardinal">12 AM</text>
-                <text x="357" y="194" text-anchor="middle" class="dial-cardinal">6 AM</text>
-                <text x="190" y="366" text-anchor="middle" class="dial-cardinal">12 PM</text>
-                <text x="23" y="194" text-anchor="middle" class="dial-cardinal">6 PM</text>
+                <circle id="dialNowDot" cx="210" cy="92" r="5" fill="#E04F33" stroke="#1B140E" stroke-width="1.5" />
+                <!-- Cardinal 24h labels placed cleanly outside the rim -->
+                <text x="210" y="34" text-anchor="middle" class="dial-cardinal">12 AM</text>
+                <text x="392" y="214" text-anchor="middle" class="dial-cardinal">6 AM</text>
+                <text x="210" y="396" text-anchor="middle" class="dial-cardinal">12 PM</text>
+                <text x="28" y="214" text-anchor="middle" class="dial-cardinal">6 PM</text>
               </svg>
 
               <!-- Task pins positioned radially by JS from real due_at timestamps -->
@@ -507,6 +510,6 @@
       <span class="mono-tag">Saaras v4 · Mayura v1 · Bulbul v3</span>
     </footer>
 
-    <script src="/static/app.js?v=4" defer></script>
+    <script src="/static/app.js?v=5" defer></script>
   </body>
 </html>

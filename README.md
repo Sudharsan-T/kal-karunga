@@ -2,11 +2,11 @@
 
 **Say it in Tanglish. Hear it in your language.**
 
-- **Live app (Render, Sarvam AI live):** https://kal-karunga.onrender.com/ *(free hosting wakes on first request; if still serving an older build, trigger a manual deploy from `main` — see [JUDGE.md](JUDGE.md))*
-- **Backup browser demo (GitHub Pages, zero API key):** https://sudharsan-t.github.io/kal-karunga/
-- **Demo video (Checkpoint 2, live Sarvam):** https://github.com/Sudharsan-T/kal-karunga/releases/tag/checkpoint-2
+- **Live app (Render, Sarvam AI live):** https://kal-karunga.onrender.com/ *(free hosting wakes on first request; manual deploy required after pushing to `main` — see [JUDGE.md](JUDGE.md))*
+- **Zero-key static backup (earlier standalone UI, GitHub Pages):** https://sudharsan-t.github.io/kal-karunga/
+- **Demo script (v5 Voice Alarm Dial):** [DEMO_SCRIPT.md](DEMO_SCRIPT.md) *(Checkpoint 2 live Sarvam video: https://github.com/Sudharsan-T/kal-karunga/releases/tag/checkpoint-2)*
 
-Students and busy households in India think in code-mixed Tanglish and Hinglish (*"naalaiku kaalaila amma ku call pannanum"*, *"kal shaam 6 baje gym jana hai"*), not English reminder forms. Kal Karunga turns one short voice note into a scheduled reminder and speaks it back aloud in any of **12 Indian language options**.
+Students and busy households in India think in code-mixed Tanglish and Hinglish (*"naalaiku kaalaila amma ku call pannanum"*, *"kal shaam 6 baje gym jana hai"*), not English reminder forms. Kal Karunga turns one short voice note into a scheduled **24-hour voice alarm dial** (timezone-consistent via IANA → UTC `Z` storage) with **10 translated Indian languages + Tanglish & Hinglish**, real backend **Nag Levels** (`Gentle` / `Firm` / `Full Nag`), snooze cache invalidation, and a real-data **Done Streak** card.
 
 ---
 
@@ -100,13 +100,13 @@ uvicorn app:app --reload
 Open **http://127.0.0.1:8000**.
 
 ```bash
-# 25 time-word parser checks (English, Hinglish, Tanglish, scripts, relative durations, negation)
+# 27 time-word parser & timezone checks (English, Hinglish, Tanglish, scripts, relative durations, negation, NY/UTC)
 python3 test_time_words.py
 
-# 12 API & Sarvam integration check groups (mocked STT/Mayura/TTS, fallback, 502, 10MB guard, CRUD, secret check)
+# 16 API, Sarvam, security, timezone, snooze-invalidation & nag check groups
 python3 test_app.py
 
-# Full Playwright E2E check (desktop 1280px + mobile 360px)
+# Full Playwright E2E check (desktop 1280px + mobile 360px/375px + non-IST/UTC)
 node tests/e2e_playwright.mjs
 ```
 
