@@ -5,14 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="We say a task out loud and forget it later. Kal Karunga speaks it back in your Indian language so you do it."
+      content="Speak a task in Tanglish or Hinglish and hear your reminder spoken back in Tamil, Hindi, Telugu, or 9 more Indian languages via Sarvam AI."
     />
     <meta name="theme-color" content="#F6F0E4" />
-    <title>Kal Karunga — Voice Reminders</title>
+    <title>Kal Karunga — Voice Reminders in Your Language</title>
     <link
       rel="icon"
       type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%23354523'/%3E%3Cpath d='M32 15a9 9 0 0 0-9 9v9.5l-4.2 6.3a1.5 1.5 0 0 0 1.2 2.2h24a1.5 1.5 0 0 0 1.2-2.2L41 33.5V24a9 9 0 0 0-9-9Z' fill='%23F6F0E4'/%3E%3Ccircle cx='32' cy='46' r='4' fill='%23D68C29'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%23354523'/%3E%3Cpath d='M32 15a9 9 0 0 0-9 9v9.5l-4.2 6.3a1.5 1.5 0 0 0 1.2 2.2h24a1.5 1.5 0 0 0 1.2-2.2L41 33.5V24a9 9 0 0 0-9-9Z' fill='%23F6F0E4'/%3E%3Ccircle cx='32' cy='46' r='4' fill='%23A8640D'/%3E%3C/svg%3E"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -20,7 +20,7 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=Fraunces:ital,opsz,wght@0,9..144,500..700;1,9..144,400..500&family=JetBrains+Mono:wght@500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/static/styles.css" />
+    <link rel="stylesheet" href="/static/styles.css?v=2" />
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -34,17 +34,18 @@
                 d="M12 4a5 5 0 0 0-5 5v4.5L5.2 16.2A1 1 0 0 0 6 17.8h12a1 1 0 0 0 .8-1.6L17 13.5V9a5 5 0 0 0-5-5Z"
                 fill="#F6F0E4"
               />
-              <circle cx="12" cy="19.5" r="2" fill="#D68C29" />
+              <circle cx="12" cy="19.5" r="2" fill="#E39D36" />
             </svg>
           </span>
           <span class="brand-name">Kal Karunga</span>
         </a>
 
         <nav class="nav-actions" aria-label="Page navigation">
-          <span id="configPill" class="status-pill" aria-live="polite" title="Voice status">
+          <a href="#engineSection" id="configPill" class="status-pill" aria-live="polite" title="Sarvam engine status">
             <span class="pill-dot" aria-hidden="true"></span>
             <span class="pill-text" id="configPillText">Checking voice…</span>
-          </span>
+          </a>
+          <a class="nav-link nav-hide-xs" href="#engineSection">Engine</a>
           <a class="nav-link" href="#tasksSection">
             <span>Tasks</span>
             <span id="navTaskCount" class="nav-count">0</span>
@@ -58,14 +59,47 @@
         <div class="hero-copy">
           <p class="eyebrow">
             <span class="eyebrow-dot" aria-hidden="true"></span>
-            <span>Tanglish · Hinglish · 10 Indian Languages</span>
+            <span>Built on Sarvam AI · Saaras · Mayura · Bulbul</span>
           </p>
-          <h1 id="heroHeading">Kal Karunga</h1>
+          <h1 id="heroHeading">Say it in Tanglish.<br />Hear it in your language.</h1>
           <p class="subtitle">
-            We say a task out loud and forget it later. Kal Karunga speaks it back in your language so you actually do it.
+            For students and busy households across India who think in code-mixed speech, not English forms. Speak one natural sentence — Kal Karunga extracts the due time and speaks the reminder back aloud so it actually gets done.
           </p>
         </div>
-        <p class="hero-note">Saaras · Mayura · Bulbul</p>
+
+        <dl class="proof-strip" aria-label="Key capabilities">
+          <div class="proof-item">
+            <dt>Sarvam APIs</dt>
+            <dd>3 live</dd>
+          </div>
+          <div class="proof-item">
+            <dt>Languages</dt>
+            <dd>12</dd>
+          </div>
+          <div class="proof-item">
+            <dt>Input</dt>
+            <dd>1 phrase</dd>
+          </div>
+          <div class="proof-item">
+            <dt>Fallback</dt>
+            <dd>Built-in</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="compare-strip" aria-label="Before and after comparison">
+        <article class="compare-card is-before">
+          <span class="compare-tag">Without Kal Karunga</span>
+          <p>
+            Open an English reminder app → type a formal task → tap date &amp; time pickers → ignore a silent text alert → push it to tomorrow again.
+          </p>
+        </article>
+        <article class="compare-card is-after">
+          <span class="compare-tag">With Kal Karunga</span>
+          <p>
+            Say <strong>“naalaiku kaalaila amma ku call pannanum”</strong> → <strong>Saaras</strong> transcribes → time auto-sets to 9:00 AM → <strong>Mayura</strong> rewrites in Tamil → <strong>Bulbul</strong> speaks it aloud.
+          </p>
+        </article>
       </section>
 
       <div id="keyBanner" class="banner" role="alert" hidden>
@@ -75,15 +109,15 @@
           <path d="M12 17h.01" />
         </svg>
         <div>
-          <strong>Demo fallback active.</strong> Add <code>SARVAM_API_KEY</code> to <code>.env</code> and restart for live Sarvam mic + voice. Right now you can still type or tap a phrase and hear reminders via browser voice.
+          <strong>Browser fallback mode active.</strong> <code>SARVAM_API_KEY</code> is not set on this server. You can still test parsing, persistence, seed tasks, filters, and browser-voice nudges. Add the key to <code>.env</code> and restart for live Saaras + Mayura + Bulbul audio.
         </div>
       </div>
 
       <div class="workspace">
         <section class="card composer-card" aria-labelledby="composerHeading">
           <div class="card-eyebrow-row">
-            <h2 id="composerHeading" class="kicker">New task reminder</h2>
-            <span class="chip-meta">Voice or text</span>
+            <h2 id="composerHeading" class="kicker">New voice reminder</h2>
+            <span class="chip-meta">1 sentence → scheduled nudge</span>
           </div>
 
           <div id="voicePanel" class="voice-panel">
@@ -102,12 +136,15 @@
               <span id="recTimer" class="rec-timer" aria-live="off">0s</span>
             </div>
             <p id="recHint" class="rec-hint">
-              Try Tanglish: naalaiku kaalaila amma ku call pannanum. Try Hinglish: kal subah maa ko call karna hai.
+              Try Tanglish: naalaiku kaalaila amma ku call pannanum. Try Hinglish: kal shaam 6 baje gym jana hai. Or: call amma in 15 seconds.
             </p>
           </div>
 
           <div class="examples-group" role="group" aria-label="Quick example phrases">
-            <p class="examples-label">Quick try</p>
+            <div class="examples-head">
+              <p class="examples-label">Quick try</p>
+              <span class="examples-tip">One tap fills text, language &amp; time</span>
+            </div>
             <div id="quickChips" class="chips-grid"></div>
           </div>
 
@@ -120,7 +157,7 @@
               <input
                 id="taskText"
                 type="text"
-                placeholder="e.g. Kal shaam gym jana hai"
+                placeholder="e.g. Kal shaam 6 baje gym jana hai"
                 maxlength="300"
                 required
               />
@@ -135,7 +172,7 @@
               </div>
               <div>
                 <div class="label-row">
-                  <label for="reminderLanguage">Reminder language</label>
+                  <label for="reminderLanguage">Speak reminder in</label>
                 </div>
                 <select id="reminderLanguage">
                   <option value="hinglish">Hinglish</option>
@@ -172,6 +209,10 @@
                 <span id="saveLabel">Save &amp; Play Nudge</span>
               </button>
             </div>
+
+            <p class="shortcut-hint" aria-hidden="true">
+              <kbd>/</kbd> focus task · <kbd>Ctrl</kbd>+<kbd>Enter</kbd> save · <kbd>Esc</kbd> stop voice
+            </p>
           </form>
 
           <div id="statusBox" class="status" role="status" aria-live="polite"></div>
@@ -179,12 +220,26 @@
 
         <section id="tasksSection" class="tasks-section" aria-labelledby="tasksHeading">
           <div class="tasks-head">
-            <h2 id="tasksHeading" class="section-title">Tasks</h2>
-            <div class="stats-strip" aria-label="Task counts">
-              <span class="stat-pill"><strong id="statActive">0</strong> active</span>
-              <span id="statDuePill" class="stat-pill" hidden><strong id="statDue">0</strong> due</span>
-              <span class="stat-pill is-done-stat"><strong id="statDone">0</strong> done</span>
+            <div>
+              <h2 id="tasksHeading" class="section-title">Your tasks</h2>
+              <div class="stats-strip" aria-label="Task counts">
+                <span class="stat-pill"><strong id="statActive">0</strong> active</span>
+                <span id="statDuePill" class="stat-pill" hidden><strong id="statDue">0</strong> due</span>
+                <span class="stat-pill is-done-stat"><strong id="statDone">0</strong> done</span>
+              </div>
             </div>
+
+            <div class="tasks-toolbar-actions">
+              <button type="button" id="seedBtn" class="btn-quiet">Load samples</button>
+              <button type="button" id="clearDoneBtn" class="btn-quiet" hidden>Clear done</button>
+            </div>
+          </div>
+
+          <div class="filter-tabs" role="tablist" aria-label="Filter tasks">
+            <button type="button" role="tab" class="filter-tab is-active" data-filter="all" aria-selected="true">All</button>
+            <button type="button" role="tab" class="filter-tab" data-filter="active" aria-selected="false">Active</button>
+            <button type="button" role="tab" class="filter-tab" data-filter="due" aria-selected="false">Due</button>
+            <button type="button" role="tab" class="filter-tab" data-filter="done" aria-selected="false">Done</button>
           </div>
 
           <div id="taskList" class="task-list" aria-live="polite" aria-busy="true">
@@ -200,13 +255,71 @@
           </div>
         </section>
       </div>
+
+      <section id="engineSection" class="card engine-section" aria-labelledby="engineHeading">
+        <div class="engine-head">
+          <div>
+            <p class="kicker">Sponsor &amp; reliability proof</p>
+            <h2 id="engineHeading" class="section-title">Sarvam AI Engine Status</h2>
+            <p class="engine-lead">
+              Live telemetry for every call made by this server (no API keys or audio stored). Use <strong>Verify Pipeline</strong> to probe Mayura, Bulbul, and Saaras end-to-end.
+            </p>
+          </div>
+          <div class="engine-actions">
+            <span id="engineModeBadge" class="engine-mode-badge">Checking…</span>
+            <button type="button" id="verifyBtn" class="btn-secondary">Verify Pipeline</button>
+            <button type="button" id="refreshStatusBtn" class="btn-quiet">Refresh</button>
+          </div>
+        </div>
+
+        <div id="modelsGrid" class="models-grid" aria-label="Sarvam models used"></div>
+
+        <div class="metrics-row" aria-label="Call telemetry">
+          <div class="metric-cell">
+            <span class="metric-label">Total calls</span>
+            <strong id="metricTotal">0</strong>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">OK</span>
+            <strong id="metricOk">0</strong>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">Fallback</span>
+            <strong id="metricFallback">0</strong>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">Errors</span>
+            <strong id="metricError">0</strong>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">Last latency</span>
+            <strong id="metricLastMs">—</strong>
+          </div>
+          <div class="metric-cell">
+            <span class="metric-label">Avg latency</span>
+            <strong id="metricAvgMs">—</strong>
+          </div>
+        </div>
+
+        <div id="verifyResult" class="verify-result" hidden aria-live="polite"></div>
+
+        <div class="log-wrap">
+          <div class="log-head">
+            <span class="kicker">Recent call log</span>
+            <span class="log-endpoints"><code>/api/health</code> · <code>/api/sarvam/status</code></span>
+          </div>
+          <div id="callLogList" class="call-log-list">
+            <p class="log-empty">No API calls yet in this server session. Save a task, tap Nudge, or click Verify Pipeline.</p>
+          </div>
+        </div>
+      </section>
     </main>
 
     <footer class="site-footer">
       <span><span class="footer-mark">Kal Karunga</span> · Keep this page open so due reminders speak on time.</span>
-      <span>Saaras · Mayura · Bulbul</span>
+      <span>Saaras v4 · Mayura v1 · Bulbul v3</span>
     </footer>
 
-    <script src="/static/app.js" defer></script>
+    <script src="/static/app.js?v=2" defer></script>
   </body>
 </html>
