@@ -50,17 +50,17 @@ _TODAY_WORDS = re.compile(
 )
 
 _MORNING_WORDS = re.compile(
-    r"(?:\b(?:morning|subah|suba|kaalai|kalai)\b|सुबह|காலை)",
+    r"(?:\b(?:morning|subah|suba|kaalai|kaalaila|kalai|kalaila)\b|सुबह|காலை|காலையில|காலையில்)",
     re.IGNORECASE,
 )
 
 _EVENING_WORDS = re.compile(
-    r"(?:\b(?:evening|shaam|sham|saayangaalam|sayangaalam|saayangalam|maalai|malai)\b|शाम|சாயங்காலம்|மாலை)",
+    r"(?:\b(?:evening|shaam|sham|saayangaalam|sayangaalam|saayangalam|maalai|maalaila|malai|malaila)\b|शाम|சாயங்காலம்|மாலை|மாலையில|மாலையில்)",
     re.IGNORECASE,
 )
 
 _NIGHT_WORDS = re.compile(
-    r"(?:\b(?:night|raat|rat|iravu)\b|रात|இரவு)",
+    r"(?:\b(?:night|raat|rat|raatri|iravu|iravula)\b|रात|இரவு|இரவுல|இரவில்)",
     re.IGNORECASE,
 )
 

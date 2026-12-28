@@ -15,12 +15,14 @@ import httpx
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from time_words import parse_time_words
 
 BASE_DIR = Path(__file__).resolve().parent
-STATIC_INDEX = BASE_DIR / "static" / "index.html"
+STATIC_DIR = BASE_DIR / "static"
+STATIC_INDEX = STATIC_DIR / "index.html"
 DATA_DIR = BASE_DIR / "data"
 TASKS_FILE = DATA_DIR / "tasks.json"
 
@@ -50,6 +52,7 @@ REMINDER_LANGUAGES: dict[str, dict[str, Any]] = {
 _tasks_lock = threading.Lock()
 
 app = FastAPI(title="Kal Karunga", description="Speak tasks and hear reminders in your language.")
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
 class TaskCreate(BaseModel):
