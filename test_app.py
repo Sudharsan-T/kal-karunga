@@ -44,6 +44,7 @@ def run_api_checks() -> None:
             kk.DATA_DIR = Path(tmp)
             kk.TASKS_FILE = kk.DATA_DIR / "tasks.json"
             kk.reset_telemetry()
+            kk.reset_rate_limits()
 
             # --- Part A: No API key (honest fallback + CRUD + seed + telemetry) ---
             with patch.object(kk, "get_sarvam_api_key", return_value=None):
@@ -143,6 +144,7 @@ def run_api_checks() -> None:
 
             # --- Part B: Mocked Live Sarvam API Paths (STT, Mayura, Bulbul, Fallback, Error, Verify, Size Guard) ---
             kk.reset_telemetry()
+            kk.reset_rate_limits()
             captured_calls: list[tuple[str, dict]] = []
 
             def happy_handler(url: str, kwargs: dict) -> httpx.Response:
@@ -243,7 +245,69 @@ def run_api_checks() -> None:
             assert final_status["metrics"]["error_calls"] >= 2
             assert FAKE_KEY not in json.dumps(final_status)
 
-        print("All 12 API & Sarvam integration check groups passed.")
+            # 13. Security regression checks (headers, CORS/Origin, rate limits, redaction, sanitization)
+            sec_client = TestClient(kk.app)
+            head_res = sec_client.head("/")
+            assert head_res.status_code == 200, f"HEAD / returned {head_res.status_code}"
+
+            idx_res = sec_client.get("/", headers={"x-forwarded-proto": "https"})
+            assert idx_res.status_code == 200
+            assert "frame-ancestors 'none'" in idx_res.headers.get("content-security-policy", "")
+            assert idx_res.headers.get("x-frame-options") == "DENY"
+            assert idx_res.headers.get("x-content-type-options") == "nosniff"
+            assert idx_res.headers.get("referrer-policy") == "strict-origin-when-cross-origin"
+            assert "microphone=(self)" in idx_res.headers.get("permissions-policy", "")
+            assert "max-age=31536000" in idx_res.headers.get("strict-transport-security", "")
+
+            api_res = sec_client.get("/api/health")
+            assert api_res.headers.get("cache-control") == "no-store"
+
+            bad_origin = sec_client.post(
+                "/api/tasks/seed", headers={"origin": "https://evil.example"}
+            )
+            assert bad_origin.status_code == 403, f"Cross-origin POST expected 403, got {bad_origin.status_code}"
+
+            # Secret redaction check
+            with patch.object(kk, "get_sarvam_api_key", return_value=FAKE_KEY):
+                redacted = kk._redact_secrets(
+                    f"oops key={FAKE_KEY} Bearer abcdefghijklmnop sk-1234567890abcdef"
+                )
+                assert FAKE_KEY not in redacted
+                assert "abcdefghijklmnop" not in redacted
+                assert "1234567890abcdef" not in redacted
+
+            # Filename + MIME sanitization check
+            assert kk._sanitize_audio_filename("../../etc/passwd") == "passwd"
+            assert kk._sanitize_audio_filename("a/b/voice note!@#.webm") == "voice_note_.webm"
+            assert kk._sanitize_audio_content_type("text/html") == "audio/webm"
+            assert kk._sanitize_audio_content_type("audio/ogg; codecs=opus") == "audio/ogg"
+
+            # Upstream error detail not leaked verbatim on 502
+            def leaky_tts_handler(url, kwargs):
+                if url == kk.SARVAM_TRANSLATE_URL:
+                    return _mock_response(200, {"translated_text": "Tamil text"})
+                return _mock_response(500, {"error": f"upstream secret {FAKE_KEY}"})
+
+            with (
+                patch.object(kk, "get_sarvam_api_key", return_value=FAKE_KEY),
+                patch.object(kk.httpx, "AsyncClient", lambda *a, **kw: _FakeAsyncClient(leaky_tts_handler)),
+            ):
+                leak_res = sec_client.post(f"/api/tasks/{t_live['id']}/nudge")
+                assert leak_res.status_code == 502
+                assert FAKE_KEY not in leak_res.text
+
+            # Rate limiting check on /api/sarvam/verify
+            kk.reset_rate_limits()
+            with patch.object(kk, "get_sarvam_api_key", return_value=None):
+                limit = kk.RATE_LIMITS["verify"][0]
+                for _ in range(limit):
+                    r = sec_client.post("/api/sarvam/verify")
+                    assert r.status_code == 200
+                r_429 = sec_client.post("/api/sarvam/verify")
+                assert r_429.status_code == 429, f"Expected 429 after {limit} verify calls, got {r_429.status_code}"
+                assert int(r_429.headers.get("retry-after", "0")) >= 1
+
+        print("All 13 API, Sarvam integration & security regression check groups passed.")
     finally:
         kk.DATA_DIR = orig_data_dir
         kk.TASKS_FILE = orig_tasks_file

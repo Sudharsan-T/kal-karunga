@@ -4,6 +4,7 @@ import base64
 import json
 import logging
 import os
+import re
 import tempfile
 import threading
 import time
@@ -17,6 +18,7 @@ from urllib.parse import quote
 import httpx
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -39,7 +41,63 @@ load_dotenv(BASE_DIR / ".env")
 
 APP_STARTED_AT = time.monotonic()
 MAX_AUDIO_BYTES = 10 * 1024 * 1024  # 10 MB guard for /api/transcribe
+MAX_TASKS = 200
 VERIFY_COOLDOWN_S = 10.0
+
+ALLOWED_AUDIO_TYPES = frozenset(
+    {
+        "audio/webm",
+        "audio/ogg",
+        "audio/mp4",
+        "audio/mpeg",
+        "audio/mp3",
+        "audio/wav",
+        "audio/x-wav",
+        "audio/wave",
+        "audio/m4a",
+        "audio/x-m4a",
+        "audio/aac",
+        "audio/flac",
+        "audio/opus",
+    }
+)
+
+# Per-IP sliding-window limits (cost-abuse & storage-growth protection)
+RATE_LIMITS: dict[str, tuple[int, float]] = {
+    "transcribe": (int(os.getenv("RATE_LIMIT_TRANSCRIBE_PER_MIN", "15")), 60.0),
+    "nudge": (int(os.getenv("RATE_LIMIT_NUDGE_PER_MIN", "20")), 60.0),
+    "verify": (int(os.getenv("RATE_LIMIT_VERIFY_PER_MIN", "6")), 60.0),
+    "create_task": (int(os.getenv("RATE_LIMIT_CREATE_PER_MIN", "30")), 60.0),
+}
+
+CSP_POLICY = "; ".join(
+    [
+        "default-src 'self'",
+        "script-src 'self'",
+        "style-src 'self' https://fonts.googleapis.com",
+        "font-src 'self' https://fonts.gstatic.com",
+        "img-src 'self' data:",
+        "media-src 'self' blob:",
+        "connect-src 'self'",
+        "object-src 'none'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "frame-ancestors 'none'",
+    ]
+)
+
+_SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]+")
+_SECRET_REDACT_RE = re.compile(
+    r"(Bearer\s+)[A-Za-z0-9._\-]{10,}|(\bsk[-_])[A-Za-z0-9_\-]{12,}|(api-subscription-key[\"'=:\s]+)[A-Za-z0-9._\-]{8,}",
+    re.IGNORECASE,
+)
+
+# Explicit comma-separated CORS allowlist (empty = same-origin only, never wildcard).
+ALLOWED_ORIGINS: list[str] = [
+    o.strip().rstrip("/")
+    for o in os.getenv("ALLOWED_ORIGINS", "").split(",")
+    if o.strip() and o.strip() != "*"
+]
 
 SARVAM_STT_URL = "https://api.sarvam.ai/speech-to-text"
 SARVAM_TRANSLATE_URL = "https://api.sarvam.ai/translate"
@@ -127,6 +185,8 @@ SEED_TASKS: list[dict[str, Any]] = [
 
 _tasks_lock = threading.Lock()
 _telemetry_lock = threading.Lock()
+_rate_limit_lock = threading.Lock()
+_rate_buckets: dict[tuple[str, str], deque[float]] = {}
 _recent_calls: deque[dict[str, Any]] = deque(maxlen=12)
 _telemetry_totals: dict[str, Any] = {
     "total_calls": 0,
@@ -145,13 +205,153 @@ app = FastAPI(
     description="Speak tasks in Tanglish or Hinglish and hear reminders in your Indian language.",
 )
 
+if ALLOWED_ORIGINS:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=ALLOWED_ORIGINS,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Content-Type"],
+        expose_headers=[
+            "X-Nudge-Text",
+            "X-Nudge-Language",
+            "X-Nudge-Translated",
+            "X-Nudge-Fallback",
+            "X-Nudge-Provider",
+            "X-Nudge-Models",
+            "X-Nudge-Latency-Ms",
+            "Retry-After",
+        ],
+    )
+
+
+def _client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        first = forwarded.split(",", 1)[0].strip()
+        if first:
+            return first[:64]
+    if request.client and request.client.host:
+        return request.client.host[:64]
+    return "unknown"
+
+
+def _is_origin_allowed(request: Request) -> bool:
+    origin = request.headers.get("origin", "").strip().rstrip("/")
+    if not origin:
+        return True
+    if origin in ALLOWED_ORIGINS:
+        return True
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
+    if host:
+        proto = request.headers.get("x-forwarded-proto") or request.url.scheme or "http"
+        if origin == f"{proto}://{host}":
+            return True
+    return False
+
+
+def check_rate_limit(request: Request, bucket: str) -> JSONResponse | None:
+    """Enforce per-IP sliding-window rate limit; returns a 429 JSONResponse when exceeded."""
+    limit, window_s = RATE_LIMITS[bucket]
+    ip = _client_ip(request)
+    now = time.monotonic()
+    cutoff = now - window_s
+    key = (bucket, ip)
+    with _rate_limit_lock:
+        # Opportunistically cap bucket cardinality to prevent memory growth.
+        if len(_rate_buckets) > 4096:
+            stale_keys = [k for k, q in _rate_buckets.items() if not q or q[-1] <= cutoff]
+            for k in stale_keys:
+                _rate_buckets.pop(k, None)
+        dq = _rate_buckets.setdefault(key, deque())
+        while dq and dq[0] <= cutoff:
+            dq.popleft()
+        if len(dq) >= limit:
+            retry_after = max(1, int(window_s - (now - dq[0])) + 1)
+            return JSONResponse(
+                status_code=429,
+                headers={"Retry-After": str(retry_after)},
+                content={
+                    "error": f"Too many requests. Please wait {retry_after}s and try again."
+                },
+            )
+        dq.append(now)
+    return None
+
+
+def reset_rate_limits() -> None:
+    """Clear in-memory rate-limit counters (used by automated tests)."""
+    with _rate_limit_lock:
+        _rate_buckets.clear()
+
+
+def _redact_secrets(text: str) -> str:
+    if not text:
+        return ""
+    cleaned = _SECRET_REDACT_RE.sub(
+        lambda m: f"{m.group(1) or m.group(2) or m.group(3)}[redacted]",
+        text,
+    )
+    key = get_sarvam_api_key()
+    if key and len(key) >= 8 and key in cleaned:
+        cleaned = cleaned.replace(key, "[redacted]")
+    return cleaned
+
+
+def _sanitize_audio_filename(raw_name: str | None) -> str:
+    base = Path(raw_name or "recording.webm").name
+    cleaned = _SAFE_FILENAME_RE.sub("_", base).strip("._")
+    if not cleaned:
+        return "recording.webm"
+    return cleaned[:80]
+
+
+def _sanitize_audio_content_type(raw_type: str | None) -> str:
+    mime = (raw_type or "").split(";", 1)[0].strip().lower()
+    if mime in ALLOWED_AUDIO_TYPES:
+        return mime
+    return "audio/webm"
+
 
 @app.middleware("http")
 async def add_security_headers(request: Request, call_next) -> Response:
-    response = await call_next(request)
+    if (
+        request.url.path.startswith("/api/")
+        and request.method in {"POST", "PATCH", "PUT", "DELETE"}
+        and not _is_origin_allowed(request)
+    ):
+        response: Response = JSONResponse(
+            status_code=403,
+            content={"error": "Cross-origin request blocked."},
+        )
+    else:
+        response = await call_next(request)
+
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Content-Security-Policy", CSP_POLICY)
+    response.headers.setdefault(
+        "Permissions-Policy",
+        "microphone=(self), camera=(), geolocation=(), payment=(), usb=()",
+    )
+    if request.url.path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme
+    if proto == "https":
+        response.headers.setdefault(
+            "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+        )
     return response
+
+
+@app.exception_handler(Exception)
+async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
+    logger.exception("Unhandled error on %s %s: %s", request.method, request.url.path, type(exc).__name__)
+    return JSONResponse(
+        status_code=500,
+        content={"error": "Something went wrong on the server. Please try again."},
+    )
 
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
@@ -212,7 +412,7 @@ def record_sarvam_call(
         "status": status,  # "ok" | "fallback" | "error"
         "http_status": http_status,
         "latency_ms": latency_ms,
-        "detail": detail[:160],
+        "detail": _redact_secrets(detail)[:160],
     }
     with _telemetry_lock:
         _recent_calls.appendleft(entry)
@@ -380,7 +580,7 @@ def load_tasks() -> list[dict[str, Any]]:
         raw = json.loads(TASKS_FILE.read_text(encoding="utf-8"))
         return raw if isinstance(raw, list) else []
     except (OSError, json.JSONDecodeError) as exc:
-        logger.warning("Failed to read tasks file %s: %s", TASKS_FILE, exc)
+        logger.warning("Failed to read tasks file: %s", type(exc).__name__)
         return []
 
 
@@ -409,7 +609,7 @@ def extract_api_error(resp: httpx.Response) -> str:
             if isinstance(msg, dict):
                 msg = msg.get("message") or json.dumps(msg)
             if msg:
-                return str(msg)[:240]
+                return _redact_secrets(str(msg))[:240]
     except Exception:
         pass
     return f"Voice service returned status {resp.status_code}."
@@ -513,7 +713,7 @@ def _update_task_fields(task_id: str, updates: dict[str, Any]) -> dict[str, Any]
     return None
 
 
-@app.get("/")
+@app.api_route("/", methods=["GET", "HEAD"])
 async def index() -> FileResponse:
     return FileResponse(STATIC_INDEX)
 
@@ -554,9 +754,13 @@ async def sarvam_status() -> dict[str, Any]:
 
 
 @app.post("/api/sarvam/verify")
-async def sarvam_verify() -> dict[str, Any]:
-    """Run a lightweight live probe against Sarvam Mayura + Bulbul (cooldown-protected, no secrets)."""
+async def sarvam_verify(request: Request) -> Response:
+    """Run a lightweight live probe against Sarvam Mayura + Bulbul (rate-limited, cooldown-protected, no secrets)."""
     global _last_verify_mono, _last_verify_result
+
+    limited = check_rate_limit(request, "verify")
+    if limited is not None:
+        return limited
 
     api_key = get_sarvam_api_key()
     if not api_key:
@@ -568,26 +772,28 @@ async def sarvam_verify() -> dict[str, Any]:
             latency_ms=0,
             detail="SARVAM_API_KEY not configured",
         )
-        return {
-            "ok": False,
-            "configured": False,
-            "mode": "browser-fallback",
-            "cached": False,
-            "message": "SARVAM_API_KEY is not set. App is running in honest browser-voice fallback mode.",
-            "checks": [
-                {"stage": "stt", "model": "saaras:v4", "ok": False, "detail": "Needs SARVAM_API_KEY"},
-                {"stage": "translate", "model": "mayura:v1", "ok": False, "detail": "Needs SARVAM_API_KEY"},
-                {"stage": "tts", "model": "bulbul:v3", "ok": False, "detail": "Using browser speechSynthesis"},
-            ],
-            "status": get_sarvam_status_snapshot(),
-        }
+        return JSONResponse(
+            content={
+                "ok": False,
+                "configured": False,
+                "mode": "browser-fallback",
+                "cached": False,
+                "message": "SARVAM_API_KEY is not set. App is running in honest browser-voice fallback mode.",
+                "checks": [
+                    {"stage": "stt", "model": "saaras:v4", "ok": False, "detail": "Needs SARVAM_API_KEY"},
+                    {"stage": "translate", "model": "mayura:v1", "ok": False, "detail": "Needs SARVAM_API_KEY"},
+                    {"stage": "tts", "model": "bulbul:v3", "ok": False, "detail": "Using browser speechSynthesis"},
+                ],
+                "status": get_sarvam_status_snapshot(),
+            }
+        )
 
     now_mono = time.monotonic()
     if _last_verify_result is not None and (now_mono - _last_verify_mono) < VERIFY_COOLDOWN_S:
         cached = dict(_last_verify_result)
         cached["cached"] = True
         cached["status"] = get_sarvam_status_snapshot()
-        return cached
+        return JSONResponse(content=cached)
 
     checks: list[dict[str, Any]] = []
     t_all = time.perf_counter()
@@ -757,7 +963,7 @@ async def sarvam_verify() -> dict[str, Any]:
     }
     _last_verify_mono = time.monotonic()
     _last_verify_result = result
-    return {**result, "status": get_sarvam_status_snapshot()}
+    return JSONResponse(content={**result, "status": get_sarvam_status_snapshot()})
 
 
 @app.post("/api/parse-time")
@@ -766,7 +972,11 @@ async def parse_time(body: TimeParseRequest) -> dict[str, Any]:
 
 
 @app.post("/api/transcribe")
-async def transcribe(file: UploadFile = File(...)) -> JSONResponse:
+async def transcribe(request: Request, file: UploadFile = File(...)) -> JSONResponse:
+    limited = check_rate_limit(request, "transcribe")
+    if limited is not None:
+        return limited
+
     api_key = get_sarvam_api_key()
     if not api_key:
         record_sarvam_call(
@@ -797,8 +1007,8 @@ async def transcribe(file: UploadFile = File(...)) -> JSONResponse:
     if not audio_bytes:
         return JSONResponse(status_code=400, content={"error": "No sound was recorded."})
 
-    raw_content_type = (file.content_type or "audio/webm").split(";", 1)[0].strip()
-    filename = file.filename or "recording.webm"
+    raw_content_type = _sanitize_audio_content_type(file.content_type)
+    filename = _sanitize_audio_filename(file.filename)
 
     t0 = time.perf_counter()
     try:
@@ -807,7 +1017,7 @@ async def transcribe(file: UploadFile = File(...)) -> JSONResponse:
                 SARVAM_STT_URL,
                 headers={"api-subscription-key": api_key},
                 data={"model": "saaras:v4", "mode": "codemix"},
-                files={"file": (filename, audio_bytes, raw_content_type or "audio/webm")},
+                files={"file": (filename, audio_bytes, raw_content_type)},
             )
     except httpx.HTTPError as exc:
         latency_ms = int((time.perf_counter() - t0) * 1000)
@@ -838,7 +1048,7 @@ async def transcribe(file: UploadFile = File(...)) -> JSONResponse:
         )
         return JSONResponse(
             status_code=502,
-            content={"error": f"Could not hear that clearly: {err_msg}"},
+            content={"error": "Could not transcribe that recording right now. Try again or type by hand."},
         )
 
     try:
@@ -959,7 +1169,14 @@ async def clear_done_tasks() -> dict[str, Any]:
 
 
 @app.post("/api/tasks", status_code=201)
-async def create_task(body: TaskCreate) -> dict[str, Any]:
+async def create_task(request: Request, body: TaskCreate) -> dict[str, Any]:
+    limited = check_rate_limit(request, "create_task")
+    if limited is not None:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many tasks created in a short window. Please wait a moment.",
+        )
+
     text = body.text.strip()
     if not text:
         raise HTTPException(status_code=400, detail="Write or speak a task first.")
@@ -992,6 +1209,11 @@ async def create_task(body: TaskCreate) -> dict[str, Any]:
 
     with _tasks_lock:
         tasks = load_tasks()
+        if len(tasks) >= MAX_TASKS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Task limit ({MAX_TASKS}) reached. Clear completed tasks first.",
+            )
         tasks.append(task)
         save_tasks(tasks)
 
@@ -1072,7 +1294,11 @@ async def snooze_task(task_id: str) -> dict[str, Any]:
 
 
 @app.post("/api/tasks/{task_id}/nudge")
-async def nudge_task(task_id: str) -> Response:
+async def nudge_task(request: Request, task_id: str) -> Response:
+    limited = check_rate_limit(request, "nudge")
+    if limited is not None:
+        return limited
+
     with _tasks_lock:
         tasks = load_tasks()
         task = next((t for t in tasks if t.get("id") == task_id), None)
@@ -1232,7 +1458,7 @@ async def nudge_task(task_id: str) -> Response:
         return JSONResponse(
             status_code=502,
             content={
-                "error": f"Could not speak the reminder: {err_msg}",
+                "error": "Could not speak the reminder right now. Try again in a moment.",
                 "nudge_text": nudge_text,
                 "fallback_note": fallback_note,
                 "provider": "sarvam",

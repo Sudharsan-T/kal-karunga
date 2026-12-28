@@ -87,6 +87,15 @@ let parseTimer = null;
 let parseSeq = 0;
 let userPickedLanguage = false;
 
+function safeDecodeHeader(raw) {
+  if (!raw) return "";
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 function createSvgIcon(kind) {
   const ns = "http://www.w3.org/2000/svg";
   const svg = document.createElementNS(ns, "svg");
@@ -765,9 +774,9 @@ async function playNudge(taskId, options = {}) {
     }
 
     const rawNudge = res.headers.get("X-Nudge-Text");
-    const nudgeText = rawNudge ? decodeURIComponent(rawNudge) : "";
+    const nudgeText = safeDecodeHeader(rawNudge);
     const rawFallback = res.headers.get("X-Nudge-Fallback");
-    const fallbackNote = rawFallback ? decodeURIComponent(rawFallback) : "";
+    const fallbackNote = safeDecodeHeader(rawFallback);
     const provider = res.headers.get("X-Nudge-Provider") || "sarvam";
     const modelsRaw = res.headers.get("X-Nudge-Models") || "bulbul:v3";
     const models = modelsRaw.split(",").filter(Boolean);
@@ -881,14 +890,19 @@ function renderTasks(tasks) {
     iconBox.appendChild(createSvgIcon("bell"));
     empty.appendChild(iconBox);
 
+    const eyebrow = document.createElement("p");
+    eyebrow.className = "empty-eyebrow";
+    eyebrow.textContent = "QUIET TAPE · 0 REMINDERS";
+    empty.appendChild(eyebrow);
+
     const title = document.createElement("p");
     title.className = "empty-title";
-    title.textContent = "No reminders yet.";
+    title.textContent = "Your voice queue is whisper-quiet.";
     empty.appendChild(title);
 
     const copy = document.createElement("p");
     copy.className = "empty-copy";
-    copy.textContent = "Tap a Quick try phrase, speak one sentence, or load 3 sample tasks to see Kal Karunga in action.";
+    copy.textContent = "Tap a Quick try phrase, speak one Tanglish or Hinglish sentence, or load 3 sample tasks to hear Kal Karunga in action.";
     empty.appendChild(copy);
 
     const cta = document.createElement("button");
@@ -905,13 +919,22 @@ function renderTasks(tasks) {
   if (!visible.length) {
     const empty = document.createElement("div");
     empty.className = "empty-state";
+    const eyebrow = document.createElement("p");
+    eyebrow.className = "empty-eyebrow";
+    eyebrow.textContent = `FILTER · ${activeFilter.toUpperCase()}`;
+    empty.appendChild(eyebrow);
     const title = document.createElement("p");
     title.className = "empty-title";
-    title.textContent = `No ${activeFilter} tasks right now.`;
+    title.textContent =
+      activeFilter === "due"
+        ? "Nothing overdue right now — smooth sailing."
+        : activeFilter === "done"
+          ? "No stamped-done tasks yet."
+          : `No ${activeFilter} tasks right now.`;
     empty.appendChild(title);
     const copy = document.createElement("p");
     copy.className = "empty-copy";
-    copy.textContent = "Switch filter tabs to view your other reminders.";
+    copy.textContent = "Switch filter tabs to peek at the rest of your voice queue.";
     empty.appendChild(copy);
     const btn = document.createElement("button");
     btn.type = "button";
@@ -1455,8 +1478,315 @@ document.addEventListener("keydown", (event) => {
   }
 });
 
+// ======================================================
+// STUDIO LENS, JOURNEY STEPPER & INTERACTIVE LOOP TRACE
+// ======================================================
+const STUDIO_LENSES = {
+  tanglish: {
+    lang: "ta",
+    phrase: "Naalaiku kaalaila amma ku call pannanum",
+    hook: "Speak one everyday sentence — Kal Karunga parses the due time, translates it with Mayura, and speaks it back aloud with Bulbul so it actually gets done.",
+    stripLabel: 'Try “naalaiku kaalaila amma ku call pannanum”',
+    stripNote: "Tanglish → Tamil · Bulbul v3 voice out",
+    tokens: ["Tanglish audio", "09:00 AM", "ta-IN script", "WAV · 24kHz", "Done or +10m"],
+    outputs: [
+      'POST /api/transcribe -> { transcript: "naalaiku kaalaila amma ku call pannanum", language_code: "ta-IN", model: "saaras:v4" }',
+      'POST /api/parse-time -> { found: true, due_at: "tomorrow 09:00", note: "I heard naalaiku kaalaila. Time is set." }',
+      'Mayura v1 -> "நாளை காலையில் அம்மாவுக்கு போன் செய்ய நினைவூட்டல்." (fallback to original text if Mayura fails)',
+      'Bulbul v3 -> audio/wav stream returned with X-Nudge-Models + X-Nudge-Latency-Ms headers (or browser voice if no key)',
+      'POST /api/tasks/{id}/done marks stamped mint; /snooze pushes due_at ahead by +10m and increments snooze_count.',
+    ],
+  },
+  hinglish: {
+    lang: "hi",
+    phrase: "Kal shaam 6 baje gym jana hai",
+    hook: "Think in Hinglish, skip the English date-picker dance — Kal Karunga spots “kal shaam 6 baje”, rewrites it cleanly with Mayura, and speaks a warm Hindi nudge.",
+    stripLabel: 'Try “kal shaam 6 baje gym jana hai”',
+    stripNote: "Hinglish → Hindi · auto-time set",
+    tokens: ["Hinglish audio", "06:00 PM", "hi-IN script", "WAV · 24kHz", "Done or +10m"],
+    outputs: [
+      'POST /api/transcribe -> { transcript: "kal shaam 6 baje gym jana hai", language_code: "hi-IN", model: "saaras:v4" }',
+      'POST /api/parse-time -> { found: true, due_at: "tomorrow 18:00", note: "I heard kal shaam 6 baje. Time is set." }',
+      'Mayura v1 -> "कल शाम 6 बजे जिम जाने का समय हो गया है।" (polite reminder phrasing)',
+      'Bulbul v3 -> audio/wav stream played automatically when the due clock hits zero',
+      'Tap Done to close the loop, or Snooze +10m to push it ten minutes ahead without losing your voice nudge.',
+    ],
+  },
+  demo15: {
+    lang: "ta",
+    phrase: "Amma ku call pannanum in 15 seconds",
+    hook: "Want to hear the full live Sarvam loop in 15 seconds? Load this quick phrase, tap Save & Play Nudge, and keep this tab open as the countdown fires.",
+    stripLabel: 'Load 15s demo “Amma ku call pannanum in 15 seconds”',
+    stripNote: "Fires in 15s · great for live demos",
+    tokens: ["Live 15s mic", "Now + 15s", "ta-IN script", "Auto-plays", "Done or +10m"],
+    outputs: [
+      'Quick-try loads the phrase directly (or speak it into Saaras v4) with language set to Tamil.',
+      'POST /api/parse-time -> { found: true, due_at: "now + 15 seconds", note: "Scheduled 15 seconds from now." }',
+      'Mayura v1 translates the short nudge cleanly into natural spoken Tamil script.',
+      'Bulbul v3 generates fresh WAV audio and plays it as soon as the 15s countdown reaches due now.',
+      'One tap on Done stamps the card mint; Snooze +10m pushes the reminder ten minutes forward.',
+    ],
+  },
+};
+
+const TRACE_STEPS = [
+  {
+    eyebrow: "STEP 1 · SAARAS (SPEECH IN)",
+    hubStage: "Saaras v4",
+    hubToken: "Audio In",
+    modelBadge: "saaras:v4",
+    badgeClass: "mono-pill is-coral",
+    caption:
+      "You speak naturally in Tanglish, Hinglish, or English. Saaras listens to the recorded clip and outputs a clean transcript plus the detected Indian language code without forcing formal English spelling.",
+    prompt: "What does Saaras hand to the next stage?",
+  },
+  {
+    eyebrow: "STEP 2 · TIME-WORD PARSER (AUTO CLOCK)",
+    hubStage: "Time Parse",
+    hubToken: "Auto Due",
+    modelBadge: "time_words.py",
+    badgeClass: "mono-pill is-yellow",
+    caption:
+      "Before you touch a date picker, Kal Karunga's deterministic parser reads cues like “naalaiku kaalaila”, “kal shaam 6 baje”, or “in 15 seconds” and fills the due time automatically.",
+    prompt: "How does it avoid wrong dates on past times?",
+  },
+  {
+    eyebrow: "STEP 3 · MAYURA (TRANSLATE)",
+    hubStage: "Mayura v1",
+    hubToken: "12 Languages",
+    modelBadge: "mayura:v1",
+    badgeClass: "mono-pill is-yellow",
+    caption:
+      "When it is time to nudge, Mayura rewrites your reminder text into your chosen Indian language (Hindi, Tamil, Telugu, Bengali, Kannada, and 7 more). If translation fails, the original words still speak.",
+    prompt: "What happens if Mayura is temporarily down?",
+  },
+  {
+    eyebrow: "STEP 4 · BULBUL (VOICE OUT)",
+    hubStage: "Bulbul v3",
+    hubToken: "Audio Out",
+    modelBadge: "bulbul:v3",
+    badgeClass: "mono-pill is-mint",
+    caption:
+      "Bulbul turns those localized reminder words into natural spoken audio streamed directly from /api/tasks/{id}/nudge with latency & model provenance headers (or browser voice fallback when no key is set).",
+    prompt: "How does the UI prove Sarvam actually ran?",
+  },
+  {
+    eyebrow: "STEP 5 · DONE / SNOOZE (TOMORROW LOOP)",
+    hubStage: "Your Choice",
+    hubToken: "Done / +10m",
+    modelBadge: "Action Loop",
+    badgeClass: "mono-pill is-mint",
+    caption:
+      "Once the voice nudge plays, you close the loop in one tap: mark Done to stamp it complete, or Snooze +10m to move the due clock forward and stay on track without retyping anything.",
+    prompt: "What state changes on Done vs Snooze?",
+  },
+];
+
+let activeLens = "tanglish";
+let activeTraceStep = 0;
+let traceRevealOpen = false;
+
+const lensPills = Array.from(document.querySelectorAll(".lens-pill"));
+const journeySteps = Array.from(document.querySelectorAll(".journey-step"));
+const ringNodes = Array.from(document.querySelectorAll(".ring-node"));
+const traceDots = Array.from(document.querySelectorAll(".trace-dot"));
+const heroHook = document.getElementById("heroHook");
+const heroSpeakCta = document.getElementById("heroSpeakCta");
+const heroSpeakLabel = document.getElementById("heroSpeakLabel");
+const heroStripNote = document.getElementById("heroStripNote");
+const tracePhraseChip = document.getElementById("tracePhraseChip");
+const traceStepBadge = document.getElementById("traceStepBadge");
+const ringProgressArc = document.getElementById("ringProgressArc");
+const ringHubStage = document.getElementById("ringHubStage");
+const ringHubToken = document.getElementById("ringHubToken");
+const traceCaptionBox = document.getElementById("traceCaptionBox");
+const traceCaptionEyebrow = document.getElementById("traceCaptionEyebrow");
+const traceCaptionModel = document.getElementById("traceCaptionModel");
+const traceCaptionText = document.getElementById("traceCaptionText");
+const traceRevealBtn = document.getElementById("traceRevealBtn");
+const traceRevealPrompt = document.getElementById("traceRevealPrompt");
+const traceRevealHint = document.getElementById("traceRevealHint");
+const traceRevealBadge = document.getElementById("traceRevealBadge");
+const traceRevealAnswer = document.getElementById("traceRevealAnswer");
+const tracePrevBtn = document.getElementById("tracePrevBtn");
+const traceNextBtn = document.getElementById("traceNextBtn");
+const jumpComposeCta = document.getElementById("jumpComposeCta");
+
+const RING_STEP_FRACTIONS = [0.05, 0.21, 0.41, 0.59, 0.79];
+
+function renderTrace(animate = false) {
+  const step = TRACE_STEPS[activeTraceStep];
+  const lens = STUDIO_LENSES[activeLens];
+  if (!step || !lens) return;
+
+  if (traceStepBadge) traceStepBadge.textContent = `TRACE · STEP ${activeTraceStep + 1}/${TRACE_STEPS.length}`;
+  if (ringHubStage) ringHubStage.textContent = step.hubStage;
+  if (ringHubToken) ringHubToken.textContent = step.hubToken;
+
+  const customPhrase = (taskText && taskText.value.trim()) || "";
+  if (tracePhraseChip) {
+    tracePhraseChip.textContent = `“${customPhrase || lens.phrase.toLowerCase()}”`;
+  }
+
+  for (let i = 0; i < lens.tokens.length; i++) {
+    const tokEl = document.getElementById(`nodeToken${i}`);
+    if (tokEl) tokEl.textContent = lens.tokens[i];
+  }
+
+  ringNodes.forEach((btn, idx) => {
+    const isActive = idx === activeTraceStep;
+    const isVisited = idx < activeTraceStep;
+    btn.classList.toggle("is-active", isActive);
+    btn.classList.toggle("is-visited", isVisited);
+    btn.setAttribute("aria-pressed", isActive ? "true" : "false");
+  });
+
+  traceDots.forEach((dot, idx) => {
+    dot.classList.toggle("is-active", idx === activeTraceStep);
+  });
+
+  if (ringProgressArc) {
+    const totalLen =
+      typeof ringProgressArc.getTotalLength === "function"
+        ? ringProgressArc.getTotalLength()
+        : 1326;
+    const fraction = RING_STEP_FRACTIONS[activeTraceStep] ?? 0.2;
+    const arcLen = Math.round(totalLen * fraction);
+    ringProgressArc.setAttribute("stroke-dasharray", `${arcLen} ${Math.ceil(totalLen)}`);
+  }
+
+  if (traceCaptionEyebrow) traceCaptionEyebrow.textContent = step.eyebrow;
+  if (traceCaptionModel) {
+    traceCaptionModel.textContent = step.modelBadge;
+    traceCaptionModel.className = step.badgeClass;
+  }
+  if (traceCaptionText) traceCaptionText.textContent = step.caption;
+  if (traceRevealPrompt) traceRevealPrompt.textContent = step.prompt;
+
+  if (traceRevealAnswer) {
+    traceRevealAnswer.textContent = lens.outputs[activeTraceStep] || "";
+    traceRevealAnswer.hidden = !traceRevealOpen;
+  }
+  if (traceRevealBtn) {
+    traceRevealBtn.setAttribute("aria-expanded", traceRevealOpen ? "true" : "false");
+  }
+  if (traceRevealBadge) {
+    traceRevealBadge.textContent = traceRevealOpen ? "Hide" : "Reveal";
+  }
+  if (traceRevealHint) {
+    traceRevealHint.textContent = traceRevealOpen ? "Tap to collapse output" : "Think first, then tap to reveal";
+  }
+
+  if (tracePrevBtn) tracePrevBtn.disabled = activeTraceStep === 0;
+  if (traceNextBtn) {
+    traceNextBtn.textContent =
+      activeTraceStep === TRACE_STEPS.length - 1 ? "Restart loop ↺" : "Next step →";
+  }
+
+  if (animate && traceCaptionBox) {
+    traceCaptionBox.classList.remove("is-switching");
+    void traceCaptionBox.offsetWidth;
+    traceCaptionBox.classList.add("is-switching");
+  }
+}
+
+function setTraceStep(nextIndex) {
+  const bounded = ((nextIndex % TRACE_STEPS.length) + TRACE_STEPS.length) % TRACE_STEPS.length;
+  activeTraceStep = bounded;
+  traceRevealOpen = false;
+  renderTrace(true);
+}
+
+function setStudioLens(nextLens) {
+  if (!STUDIO_LENSES[nextLens]) return;
+  activeLens = nextLens;
+  const lens = STUDIO_LENSES[nextLens];
+  lensPills.forEach((pill) => {
+    const active = pill.dataset.lens === nextLens;
+    pill.classList.toggle("is-active", active);
+    pill.setAttribute("aria-selected", active ? "true" : "false");
+  });
+  if (heroHook) heroHook.textContent = lens.hook;
+  if (heroSpeakLabel) heroSpeakLabel.textContent = lens.stripLabel;
+  if (heroStripNote) heroStripNote.textContent = lens.stripNote;
+  renderTrace(true);
+}
+
+lensPills.forEach((pill) => {
+  pill.addEventListener("click", () => setStudioLens(pill.dataset.lens));
+});
+
+if (heroSpeakCta) {
+  heroSpeakCta.addEventListener("click", async () => {
+    const lens = STUDIO_LENSES[activeLens];
+    if (!lens) return;
+    taskText.value = lens.phrase;
+    reminderLanguage.value = lens.lang;
+    updateCharCount();
+    updateActiveQuickChip();
+    await detectTimeWords(lens.phrase);
+    renderTrace(false);
+    const target = document.getElementById("composerSection");
+    if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+    showStatus("Sample phrase loaded from Hero. Tap Save & Play Nudge (or click Speak Task).", "info");
+    setTimeout(() => taskText.focus({ preventScroll: true }), 260);
+  });
+}
+
+if (jumpComposeCta) {
+  jumpComposeCta.addEventListener("click", () => {
+    setTimeout(() => taskText.focus({ preventScroll: true }), 260);
+  });
+}
+
+ringNodes.forEach((node) => {
+  node.addEventListener("click", () => {
+    const idx = Number(node.dataset.step);
+    if (!Number.isNaN(idx)) setTraceStep(idx);
+  });
+  node.addEventListener("keydown", (event) => {
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      event.preventDefault();
+      const next = (activeTraceStep + 1) % TRACE_STEPS.length;
+      setTraceStep(next);
+      ringNodes[next]?.focus();
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const prev = (activeTraceStep - 1 + TRACE_STEPS.length) % TRACE_STEPS.length;
+      setTraceStep(prev);
+      ringNodes[prev]?.focus();
+    }
+  });
+});
+
+if (traceRevealBtn) {
+  traceRevealBtn.addEventListener("click", () => {
+    traceRevealOpen = !traceRevealOpen;
+    renderTrace(false);
+  });
+}
+
+if (tracePrevBtn) {
+  tracePrevBtn.addEventListener("click", () => setTraceStep(activeTraceStep - 1));
+}
+
+if (traceNextBtn) {
+  traceNextBtn.addEventListener("click", () => setTraceStep(activeTraceStep + 1));
+}
+
+journeySteps.forEach((link) => {
+  link.addEventListener("click", () => {
+    journeySteps.forEach((s) => s.classList.toggle("is-active", s === link));
+  });
+});
+
+taskText.addEventListener("input", () => {
+  renderTrace(false);
+});
+
 async function init() {
   renderQuickChips();
+  renderTrace(false);
   setDefaultDueTime();
   updateCharCount();
   if ("speechSynthesis" in window) {
