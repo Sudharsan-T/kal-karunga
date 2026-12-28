@@ -2,7 +2,7 @@
 
 - **Title:** Kal Karunga
 - **One-line tagline:** Speak a task in Tanglish or Hinglish into a 24-hour voice alarm dial; hear reminders spoken back in 10 Indian languages plus Tanglish & Hinglish via Sarvam AI.
-- **Live app (Render, Sarvam AI live):** https://kal-karunga.onrender.com/ *(note: free-tier cold start takes ~30–60s on first hit; manual deploy required after pushing to `main`)*
+- **Live app (Render, Sarvam AI live — `d4a74d3` deployed `dep-dcp0v0t6e07s73ccre0g`, verified live 28 Dec 2026):** https://kal-karunga.onrender.com/ *(note: free-tier cold start takes ~30–60s on first hit; manual deploy used after pushing code to `main`)*
 - **GitHub repo:** https://github.com/Sudharsan-T/kal-karunga
 - **Zero-key static backup (earlier standalone UI, GitHub Pages):** https://sudharsan-t.github.io/kal-karunga/
 - **Demo video:** See `DEMO_SCRIPT.md` and local silent v5 walkthrough `demo/kal-karunga-v5-demo.mp4` *(record live mic/Bulbul voiceover using the exact 2-min script before uploading to GitHub Releases; Checkpoint 2 live Sarvam video remains at https://github.com/Sudharsan-T/kal-karunga/releases/tag/checkpoint-2)*.
@@ -42,7 +42,7 @@ Kal Karunga is a **24-hour Voice Alarm Dial** designed specifically for code-mix
 - `test_time_words.py`: **27/27 passed** (incl. `America/New_York` & `UTC` timezone-aware parsing)
 - `test_app.py`: **16/16 check groups passed** (API CRUD, mocked Saaras/Mayura/Bulbul, Mayura fallback, 502 sanitization, rate limiting `429`, CSP/HSTS/CORS `403`, `_redact_secrets`, UTC timezone consistency, snooze invalidation & re-generation, real `gentle`/`firm`/`full` nag differentiation + `400` invalid rejection)
 - `node --check static/app.js && node --check tests/e2e_playwright.mjs`: **passed**
-- **Playwright E2E:** `1280×800`, `375×812` & `360×800` ring overlap audit (`0px` overflow, 0 label/pin/mic overlaps), `America/New_York` full flow (language rail two-way sync + reload, `9:00 AM` / `6:00 PM` → `14:00Z` / `23:00Z`, snooze clears stale text & regenerates `6:10 PM`, `Full Nag` persistence), and `UTC` wall-clock rendering (`23:10Z` → `11:10 PM`).
+- **Playwright E2E (local + live Render `d4a74d3`):** `1280×800`, `375×812` & `360×800` ring overlap audit (`0px` overflow, 0 label/pin/mic overlaps), `America/New_York` full flow (language rail two-way sync + reload, `6:00 PM` → `23:00Z`, live Sarvam `bulbul:v3` `Full Nag` `2726 ms` → snooze clears stale text `nudge_version=1` → re-nudge `Gentle` `2133 ms` returns `6:10 PM`), `UTC` wall-clock rendering (`23:10Z` → `11:10 PM`), `HEAD /` = `200`, cross-origin `POST` = `403`, and all 6 security headers confirmed live. Test task deleted cleanly (`task_count: 0`).
 
 ## Known Limitations (Honest Scope)
 - **Public demo, no user auth:** Single shared `data/tasks.json` store; rate limiting and `MAX_TASKS=200` mitigate abuse, and a multi-user production launch would add auth + per-user DB.

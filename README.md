@@ -2,7 +2,7 @@
 
 **Say it in Tanglish. Hear it in your language.**
 
-- **Live app (Render, Sarvam AI live):** https://kal-karunga.onrender.com/ *(free hosting wakes on first request; manual deploy required after pushing to `main` — see [JUDGE.md](JUDGE.md))*
+- **Live app (Render, Sarvam AI live — `d4a74d3` deployed & verified live 28 Dec 2026):** https://kal-karunga.onrender.com/ *(free hosting wakes on first request — see [JUDGE.md](JUDGE.md))*
 - **Zero-key static backup (earlier standalone UI, GitHub Pages):** https://sudharsan-t.github.io/kal-karunga/
 - **Demo script (v5 Voice Alarm Dial):** [DEMO_SCRIPT.md](DEMO_SCRIPT.md) *(Checkpoint 2 live Sarvam video: https://github.com/Sudharsan-T/kal-karunga/releases/tag/checkpoint-2)*
 
