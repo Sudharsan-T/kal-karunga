@@ -1,32 +1,35 @@
-# Kal Karunga — Under-3-Minute Demo Script
+# Kal Karunga — Under-3-Minute Demo Script (Exact Clicks)
 
-## Setup before recording / live demo
-1. Wake `https://kal-karunga.onrender.com/` (or run locally: `uvicorn app:app --reload` with `SARVAM_API_KEY` in `.env`, open `http://127.0.0.1:8000`).
-2. Confirm the top-right pill shows **Voice ready** and turn system volume up.
-3. Keep `https://sudharsan-t.github.io/kal-karunga/` open in a second tab as instant zero-key backup.
-4. Start with a clean or light task list so the warm-paper layout and cards read clearly.
+## Pre-Demo Prep (60 sec before)
+1. Open `https://kal-karunga.onrender.com/` (after confirming Render deployed `main`!) or run locally with `uvicorn app:app --reload` at `http://127.0.0.1:8000`.
+2. Confirm top-right pill reads **Sarvam live** (olive dot). Turn system volume up.
+3. Keep `https://sudharsan-t.github.io/kal-karunga/` open in tab 2 as zero-key backup.
+4. Start with an empty task list (or 1–2 tasks) so the empty-state CTA and warm-paper layout read clearly.
 
-## Script (~2 min 10 sec)
+---
 
-1. **Hook & Problem (0:00–0:20)**
-   - Show the landing screen (`Kal Karunga` editorial header + Voice ready pill + two-column workspace).
-   - **Say:** *"Most reminder apps force us to type formal English dates. In India, we think and speak in Hinglish and Tanglish — 'naalaiku kaalaila amma ku call pannanum' or 'kal shaam gym jana hai'. Kal Karunga lets you speak one natural sentence and speaks the reminder back in the Indian language you choose."*
+## Script (~2 min 15 sec)
 
-2. **Voice Capture + Saaras STT + Time Word Parsing (0:20–0:55)**
-   - Click **Speak Task**, say: *"naalaiku kaalaila amma ku call pannanum"*, then click **Stop Recording** (or press `Esc`).
-   - Point at the filled Task input, the amber time-hint pill (`I heard naalaiku kaalaila. Time is set.`), and auto-picked due time (tomorrow, 9:00 AM).
-   - **Say:** *"Sarvam Saaras (`saaras:v4`, codemix) transcribes natural Tanglish straight into the task box, and our time-word parser automatically understands 'naalaiku kaalaila' and schedules tomorrow at 9 AM — handling past-time rollover, negated 'kal nahi', and Devanagari or Tamil digits."*
+### 1. Problem & Hero (0:00–0:20)
+- **Show:** Hero (*"Say it in Tanglish. Hear it in your language."*) + proof strip (`3 live`, `12`, `1 phrase`, `Built-in`) + **Without / With Kal Karunga** strip.
+- **Say:** *"Most reminder apps force Indian users into formal English forms and silent notifications we ignore. Kal Karunga lets you speak one Tanglish or Hinglish sentence and speaks the reminder back aloud in your chosen Indian language — using Saaras, Mayura, and Bulbul."*
 
-3. **Language Choice + Mayura Translation + Bulbul TTS (0:55–1:30)**
-   - Switch **Reminder language** to **Tamil** (or Telugu / Hindi / Malayalam — mention 10 languages + Hinglish/Tanglish).
-   - Click **Save & Play Nudge**.
-   - Wait for the task card to appear, display the translated reminder words, and let **Bulbul** speak aloud.
-   - **Say:** *"Sarvam Mayura (`mayura:v1`) rewrites the reminder in natural colloquial Tamil, and Bulbul (`bulbul:v3`) speaks it out loud right away — while showing the exact spoken words on the card. If Mayura ever fails, it gracefully falls back so the reminder still plays."*
+### 2. One-Click Value + Voice Capture + Time Parse (0:20–0:55)
+- **Click:** **Speak Task**, say *"naalaiku kaalaila amma ku call pannanum"*, click **Stop Recording** *(or press `Esc`; fallback if mic flaky: click **Tanglish → Tamil** chip under Quick try)*.
+- **Point at:** Filled **Task** box, amber time-hint pill (`I heard naalaiku kaalaila`), auto-picked **Due time** (`9:00 AM` tomorrow).
+- **Say:** *"Sarvam Saaras (`saaras:v4`, codemix) transcribes natural Tanglish right into the box. Our parser understands Tanglish/Hinglish day words, script digits, negated `kal nahi`, and relative times like `in 15 seconds`."*
 
-4. **Due-Time Loop + Optimistic Actions + Resilience (1:30–2:00)**
-   - Click **Nudge** (show **Stop** toggle / `Esc`), then **Snooze +10m** (show instant optimistic update + `Snoozed 1x` badge), then **Done**.
-   - Quickly show the GitHub Pages backup tab (`sudharsan-t.github.io/kal-karunga/`).
-   - **Say:** *"Keep the page open and reminders speak once when time is up — never spamming old tasks. Snooze moves it ten minutes ahead instantly, Done clears it, and if a judge opens our app without an API key, the browser-voice fallback and static GitHub Pages demo both work right out of the box."*
+### 3. Mayura Rewrite + Bulbul Audio + Live Language Switch (0:55–1:30)
+- **Click:** **Speak reminder in** → **Tamil** → **Save & Play Nudge** *(or `Ctrl/Cmd + Enter`)*.
+- **Wait for:** Audio to play aloud via Bulbul and the card provenance badge (`Sarvam · mayura:v1 + bulbul:v3 · ...ms`) to appear.
+- **Click:** On that task card, switch the inline language dropdown from **Tamil** to **Telugu** → click **Nudge**.
+- **Say:** *"Mayura (`mayura:v1`) rewrites the reminder in colloquial Tamil, then Telugu, and Bulbul (`bulbul:v3`, `shubh`) speaks it immediately. Every card shows the exact Sarvam models and latency."*
 
-5. **Close (2:00–2:15)**
-   - **Say:** *"Kal Karunga: Saaras, Mayura, and Bulbul working together for everyday voice reminders in India. Live on Render, backed up on GitHub Pages, with automated parser and API tests passing on every push. Thank you!"*
+### 4. Auto-Due Loop + Actions (1:30–1:55)
+- **Click:** **Demo 15s** chip → **Save & Play Nudge** (mention it fires automatically in 15s while page stays open), OR click **Snooze +10m**, **Done**, **Done** filter tab, **Reopen**, and trash **Delete** icon on a sample task.
+- **Say:** *"Snooze and Done update optimistically with server persistence; overdue reminders speak once without spamming old tasks."*
+
+### 5. Undeniable Sarvam Engine Proof (1:55–2:15)
+- **Click:** Top nav **Engine** link → click **Verify Pipeline**.
+- **Point at:** Green box `All 3 Sarvam APIs verified live` + per-stage latency pills + **Recent call log** (zero secrets/audio stored).
+- **Say:** *"Judges can verify all three Sarvam APIs live right here — or via `/api/health` and `/api/sarvam/status`. Thank you!"*

@@ -1,38 +1,34 @@
-# Kal Karunga — Submission Notes
+# Kal Karunga — Submission Copy (Sarvam Year End)
 
-**Tagline:** Speak a task in Tanglish or Hinglish. Get a spoken reminder in the Indian language you choose.
-
-## Links
-- **Live app (Render, full Sarvam):** https://kal-karunga.onrender.com/
+- **Title:** Kal Karunga
+- **One-line tagline:** Say a task in Tanglish or Hinglish; hear your reminder spoken back in any of 12 Indian language options.
+- **Live app (Render, Sarvam AI live):** https://kal-karunga.onrender.com/
 - **GitHub repo:** https://github.com/Sudharsan-T/kal-karunga
-- **Backup browser demo (GitHub Pages):** https://sudharsan-t.github.io/kal-karunga/
-- **Checkpoint 2 demo video (live Sarvam):** https://github.com/Sudharsan-T/kal-karunga/releases/tag/checkpoint-2
+- **Backup browser demo (GitHub Pages, zero key):** https://sudharsan-t.github.io/kal-karunga/
+- **Demo video (Checkpoint 2, live Sarvam):** https://github.com/Sudharsan-T/kal-karunga/releases/tag/checkpoint-2
 
-## Problem
-Many students and busy households in India think and speak in code-mixed Tanglish or Hinglish ("kal shaam gym jana hai", "naalaiku kaalaila amma ku call pannanum"), not formal English forms. Typing tasks into standard reminder apps slows them down, and English-only alerts are easy to ignore.
+## Short Description (paste into submission form)
+Students and busy households across India think and speak in code-mixed Tanglish or Hinglish (*"naalaiku kaalaila amma ku call pannanum"*, *"kal shaam 6 baje gym jana hai"*), not formal English forms. Kal Karunga turns one short voice note into a scheduled reminder that speaks back aloud in the Indian language you choose.
 
-## Solution
-Kal Karunga turns a single short voice note into a scheduled reminder that speaks back in the user's chosen Indian language.
+Powered end-to-end by **3 Sarvam AI APIs**:
+- **Saaras (`saaras:v4`, `mode=codemix`)** transcribes natural Tanglish/Hinglish speech (verified live: `369 ms`).
+- **Mayura (`mayura:v1`, `mode=modern-colloquial`)** rewrites the reminder in Hindi, Tamil, Telugu, Kannada, Malayalam, Bengali, Marathi, Gujarati, Punjabi, or Odia (`od-IN`) (verified live: `1603 ms`).
+- **Bulbul (`bulbul:v3`, speaker `shubh`)** speaks the reminder aloud right on save and again when due (verified live: `1554 ms`, `143,046 B` WAV).
 
-- **Saaras (`saaras:v4`, codemix STT):** Transcribes Tanglish and Hinglish voice notes.
-- **Time word parser (`time_words.py`):** Detects `kal`, `naalaikku`, `naalaiku`, `aaj`, `innikku`, `subah`, `kaalai`, `kaalaila`, `shaam`, `maalai`, `maalaila`, `raat`, `raatri`, `iravu`, `iravula`, `6pm`, `6:30`, `6 baje`, `6 manikku`, `chhe`, `aaru`, plus Devanagari/Tamil digits, and handles past-time rollover to tomorrow.
-- **Mayura (`mayura:v1`, Translation):** Converts short reminder text into Hindi, Tamil, Telugu, Kannada, Malayalam, Bengali, Marathi, Gujarati, Punjabi, or Odia (with safe fallback + on-screen notice if unavailable).
-- **Bulbul (`bulbul:v3`, TTS):** Speaks the reminder aloud on save and again when the due time arrives (with browser-voice fallback if no API key is configured).
+## What Makes It Different
+- **Zero English date-picker friction:** `time_words.py` parses day, period, clock, script digits (Devanagari/Tamil), negated *"kal nahi"*, and relative demo phrases (`in 15 seconds`, `5 min mein`, `5 nimishathula`).
+- **Undeniable sponsor proof built into the UI:** Every task card displays provider, model(s), and latency (`Sarvam · mayura:v1 + bulbul:v3`), plus a live **Sarvam AI Engine Status** panel (`/api/health`, `/api/sarvam/status`, `POST /api/sarvam/verify`) with a 10s-cooldown round-trip probe and sanitized call log (zero secrets).
+- **Honest resilience:** If Mayura fails, Bulbul still speaks Hinglish/Tanglish with an on-screen notice. If `SARVAM_API_KEY` is absent, the app enters labelled browser-voice fallback mode (`speechSynthesis`) so judges can test the entire UX in <30 seconds.
 
-## What is live vs backup
-- **Render live app (`https://kal-karunga.onrender.com/`):** Runs FastAPI + Sarvam AI (Saaras + Mayura + Bulbul) with `SARVAM_API_KEY` configured server-side.
-- **GitHub Pages backup (`https://sudharsan-t.github.io/kal-karunga/`):** Static modular browser demo (`docs/`) using `localStorage` and browser speech synthesis so judges can try the workflow instantly without an API key or server wake delay.
+## Tech Stack
+- **Backend:** Python, FastAPI, Uvicorn, HTTPX, atomic JSON persistence (`data/tasks.json`).
+- **AI / Voice:** Sarvam AI (`saaras:v4`, `mayura:v1`, `bulbul:v3`).
+- **Frontend:** Vanilla HTML/CSS/JS (warm-paper palette, zero frameworks, zero gradients, 360px+ responsive).
+- **Verification:** `test_time_words.py` (**25/25**), `test_app.py` (**12/12** groups incl. mocked STT/Mayura/TTS/fallback/502/10MB guard/secret check), `tests/e2e_playwright.mjs` (desktop `1280px` + mobile `360px`, no-key + live Sarvam).
 
-## Verification
-- `python3 test_time_words.py` — 17/17 passing (covers Tanglish locative forms `kaalaila`, `maalaila`, `iravula`).
-- `python3 test_app.py` — 7/7 API integration check groups passing (static asset serving, missing-key 503 fallback, legacy tasks, validation, create/snooze/done lifecycle).
-- GitHub Actions `checks.yml` runs both test suites on push and pull request.
-- No secrets committed (`.env` and `data/tasks.json` are gitignored).
-
-## 29 Dec Night Final Submission Checklist
-1. Open `https://kal-karunga.onrender.com/` 2 minutes before recording/submitting to wake the Render free dyno and confirm the top status pill reads **Voice ready**.
-2. Confirm `https://sudharsan-t.github.io/kal-karunga/` loads cleanly as backup and links to the live Render app.
-3. Verify the final demo video (<3 min) shows: mic capture -> Saaras transcript -> auto due time -> Mayura translation -> Bulbul audio -> Snooze/Done.
-4. Double-check the hackathon submission form has: project title, tagline, live Render URL, GitHub repo URL, backup Pages URL, demo video URL, and Sarvam APIs used (`saaras:v4`, `mayura:v1`, `bulbul:v3`).
-5. Confirm GitHub Actions checks are green on `main` and no `.env` or secret files exist in the repo.
-6. Submit before deadline on Tue 29 Dec 2026 night IST and save a confirmation screenshot.
+## Exact Submission Checklist — Tue 29 Dec 2026 Night IST
+1. **Trigger manual Render deploy from `main`** (verified 28 Dec that Render was still serving an older green inline build with 404 on `/static/styles.css` & `/static/app.js`). Confirm `https://kal-karunga.onrender.com/api/health` returns `200` and `sarvam_configured: true`, and the top-right pill reads **Sarvam live**.
+2. Click **Verify Pipeline** on the live Render URL once before recording/submitting so the **Sarvam AI Engine Status** panel shows 3/3 OK live.
+3. Confirm GitHub Pages backup `https://sudharsan-t.github.io/kal-karunga/` loads cleanly (`200`).
+4. Paste title, tagline, short description, live Render URL, GitHub URL, backup Pages URL, demo video URL, and Sarvam models (`saaras:v4`, `mayura:v1`, `bulbul:v3`) into the submission form.
+5. Verify GitHub Actions `checks.yml` is green on `main` and submit before the 29 Dec night deadline; save confirmation screenshot.
