@@ -32,6 +32,27 @@ _DIGIT_MAP = str.maketrans(
     "01234567890123456789",
 )
 
+# Relative duration patterns (English, Hinglish, Tanglish)
+_HALF_HOUR_WORDS = re.compile(
+    r"\b(?:in\s+half\s+an\s+hour|aadhe\s+ghante\s+mein|aadha\s+ghanta|arai\s+mani\s+nerathula)\b",
+    re.IGNORECASE,
+)
+
+_REL_EN = re.compile(
+    r"\b(?:in|after)\s+(\d{1,3})\s*(seconds?|secs?|sec|s|minutes?|mins?|min|hours?|hrs?|hr)\b",
+    re.IGNORECASE,
+)
+
+_REL_EXPLICIT_SUFFIX = re.compile(
+    r"\b(\d{1,3})\s*(seconds?|secs?|sec|minutes?|mins?|min|nimisham|nimishathula|nimishathil|hours?|hrs?|hr|ghante|ghanta|mani\s+neram|mani\s+nerathula)\s+(?:mein|me|baad|la|kalichu|apram|later)\b",
+    re.IGNORECASE,
+)
+
+_REL_TANGLISH_IMPLICIT = re.compile(
+    r"\b(\d{1,3})\s*(nimishathula|nimishathil|nimisham\s+kalichu|mani\s+nerathula)\b",
+    re.IGNORECASE,
+)
+
 # Phrases that negate "kal" / "naalaikku" (for example "kal nahi" means "not tomorrow")
 _NEGATED_TOMORROW = re.compile(
     r"(?:\b(?:kal|naalaikku|nalaikku|naalaiku|nalaiku|tomorrow)\s+(?:nahi|nahin|na|illa|illai|not)\b"
@@ -51,6 +72,11 @@ _TODAY_WORDS = re.compile(
 
 _MORNING_WORDS = re.compile(
     r"(?:\b(?:morning|subah|suba|kaalai|kaalaila|kalai|kalaila)\b|सुबह|காலை|காலையில|காலையில்)",
+    re.IGNORECASE,
+)
+
+_AFTERNOON_WORDS = re.compile(
+    r"(?:\b(?:afternoon|dopahar|dophar|madhyanam|madhiyam|madhiyanam)\b|दोपहर|மதியம்|மதியத்துல)",
     re.IGNORECASE,
 )
 
@@ -85,6 +111,71 @@ _WORD_MARKER_TIME = re.compile(
 
 def _normalize_text(text: str) -> str:
     return text.translate(_DIGIT_MAP).strip()
+
+
+def _unit_to_seconds(unit: str) -> int | None:
+    u = unit.lower().strip()
+    if u.startswith(("sec", "s")):
+        return 1
+    if u.startswith(("min", "nimish")):
+        return 60
+    if u.startswith(("hr", "hour", "ghant", "mani")):
+        return 3600
+    return None
+
+
+def _parse_relative_time(text: str, now: datetime) -> dict[str, Any] | None:
+    m_half = _HALF_HOUR_WORDS.search(text)
+    if m_half:
+        candidate = now + timedelta(minutes=30)
+        heard = m_half.group(0).strip()
+        return {
+            "found": True,
+            "due_at": candidate.strftime("%Y-%m-%dT%H:%M"),
+            "note": f"I heard {heard}. Scheduled 30 minutes from now. You can change it.",
+            "day": "today" if candidate.date() == now.date() else "tomorrow",
+            "period": None,
+            "relative": True,
+            "moved_to_tomorrow": candidate.date() > now.date(),
+            "passed_today": False,
+        }
+
+    match = (
+        _REL_EN.search(text)
+        or _REL_EXPLICIT_SUFFIX.search(text)
+        or _REL_TANGLISH_IMPLICIT.search(text)
+    )
+    if not match:
+        return None
+
+    amount = int(match.group(1))
+    unit_raw = match.group(2)
+    mult = _unit_to_seconds(unit_raw)
+    if not mult or amount <= 0:
+        return None
+
+    total_seconds = min(amount * mult, 7 * 24 * 3600)
+    base = now.replace(microsecond=0)
+    candidate = base + timedelta(seconds=total_seconds)
+    fmt = "%Y-%m-%dT%H:%M:%S" if mult == 1 else "%Y-%m-%dT%H:%M"
+    heard = match.group(0).strip()
+    if mult == 1:
+        span_text = f"{amount} second{'s' if amount != 1 else ''}"
+    elif mult == 60:
+        span_text = f"{amount} minute{'s' if amount != 1 else ''}"
+    else:
+        span_text = f"{amount} hour{'s' if amount != 1 else ''}"
+
+    return {
+        "found": True,
+        "due_at": candidate.strftime(fmt),
+        "note": f"I heard {heard}. Scheduled {span_text} from now. You can change it.",
+        "day": "today" if candidate.date() == base.date() else "tomorrow",
+        "period": None,
+        "relative": True,
+        "moved_to_tomorrow": candidate.date() > base.date(),
+        "passed_today": False,
+    }
 
 
 def _parse_clock_time(text: str) -> tuple[int, int, str | None, str] | None:
@@ -128,6 +219,10 @@ def _apply_period_to_hour(hour: int, ampm: str | None, period: str | None) -> in
 
     if period == "morning":
         return 12 if hour == 12 else hour
+    if period == "afternoon":
+        if 1 <= hour <= 6:
+            return hour + 12
+        return hour
     if period == "evening":
         return 12 if hour == 12 else hour + 12
     if period == "night":
@@ -143,15 +238,20 @@ def _apply_period_to_hour(hour: int, ampm: str | None, period: str | None) -> in
 
 
 def parse_time_words(text: str, now: datetime | None = None) -> dict[str, Any]:
-    """Read simple day, part of day, and clock words from English, Hinglish, or Tanglish."""
+    """Read day, part of day, clock, and relative duration words from English, Hinglish, or Tanglish."""
     if not text or not text.strip():
         return {"found": False, "due_at": None, "note": ""}
 
     if now is None:
         now = datetime.now()
-    base = now.replace(second=0, microsecond=0)
-
     cleaned = _normalize_text(text)
+
+    # Check explicit relative phrases first ("in 10 seconds", "2 min mein", "5 nimishathula")
+    rel = _parse_relative_time(cleaned, now)
+    if rel is not None:
+        return rel
+
+    base = now.replace(second=0, microsecond=0)
     cleaned_for_day = _NEGATED_TOMORROW.sub(" ", cleaned)
 
     day_kind: str | None = None
@@ -167,12 +267,16 @@ def parse_time_words(text: str, now: datetime | None = None) -> dict[str, Any]:
 
     period: str | None = None
     period_phrase = ""
-    m_eve = _EVENING_WORDS.search(cleaned)
     m_mor = _MORNING_WORDS.search(cleaned)
+    m_aft = _AFTERNOON_WORDS.search(cleaned)
+    m_eve = _EVENING_WORDS.search(cleaned)
     m_nig = _NIGHT_WORDS.search(cleaned)
     if m_mor:
         period = "morning"
         period_phrase = m_mor.group(0).strip()
+    elif m_aft:
+        period = "afternoon"
+        period_phrase = m_aft.group(0).strip()
     elif m_eve:
         period = "evening"
         period_phrase = m_eve.group(0).strip()
@@ -190,6 +294,8 @@ def parse_time_words(text: str, now: datetime | None = None) -> dict[str, Any]:
         hour = _apply_period_to_hour(raw_hour, ampm, period)
     elif period == "morning":
         hour, minute, clock_phrase = 9, 0, ""
+    elif period == "afternoon":
+        hour, minute, clock_phrase = 14, 0, ""
     elif period == "evening":
         hour, minute, clock_phrase = 18, 0, ""
     elif period == "night":
@@ -226,6 +332,7 @@ def parse_time_words(text: str, now: datetime | None = None) -> dict[str, Any]:
         "note": note,
         "day": day_kind or ("tomorrow" if moved_to_tomorrow else "today"),
         "period": period,
+        "relative": False,
         "moved_to_tomorrow": moved_to_tomorrow,
         "passed_today": passed_today,
     }

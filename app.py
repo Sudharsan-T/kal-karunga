@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import os
 import tempfile
 import threading
+import time
 import uuid
+from collections import deque
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -13,12 +16,18 @@ from urllib.parse import quote
 
 import httpx
 from dotenv import load_dotenv
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from time_words import parse_time_words
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s %(message)s",
+)
+logger = logging.getLogger("kal_karunga")
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
@@ -28,9 +37,40 @@ TASKS_FILE = DATA_DIR / "tasks.json"
 
 load_dotenv(BASE_DIR / ".env")
 
+APP_STARTED_AT = time.monotonic()
+MAX_AUDIO_BYTES = 10 * 1024 * 1024  # 10 MB guard for /api/transcribe
+VERIFY_COOLDOWN_S = 10.0
+
 SARVAM_STT_URL = "https://api.sarvam.ai/speech-to-text"
 SARVAM_TRANSLATE_URL = "https://api.sarvam.ai/translate"
 SARVAM_TTS_URL = "https://api.sarvam.ai/text-to-speech"
+
+SARVAM_MODELS: list[dict[str, str]] = [
+    {
+        "stage": "stt",
+        "name": "Saaras",
+        "model": "saaras:v4",
+        "mode": "codemix",
+        "endpoint": SARVAM_STT_URL,
+        "role": "Transcribes spoken Tanglish & Hinglish",
+    },
+    {
+        "stage": "translate",
+        "name": "Mayura",
+        "model": "mayura:v1",
+        "mode": "modern-colloquial",
+        "endpoint": SARVAM_TRANSLATE_URL,
+        "role": "Rewrites reminders into 10 Indian languages",
+    },
+    {
+        "stage": "tts",
+        "name": "Bulbul",
+        "model": "bulbul:v3",
+        "mode": "speaker:shubh / wav",
+        "endpoint": SARVAM_TTS_URL,
+        "role": "Speaks reminders aloud",
+    },
+]
 
 # Verified live against both Mayura (mayura:v1) and Bulbul (bulbul:v3, speaker shubh).
 # Note: Odia uses od-IN in Sarvam.
@@ -49,9 +89,71 @@ REMINDER_LANGUAGES: dict[str, dict[str, Any]] = {
     "od": {"label": "Odia", "code": "od-IN", "translate": True},
 }
 
-_tasks_lock = threading.Lock()
+SEED_TASKS: list[dict[str, Any]] = [
+    {
+        "seed_id": "demo-tanglish-amma",
+        "text": "Naalaiku kaalaila amma ku call pannanum",
+        "offset_minutes": 45,
+        "reminder_language": "ta",
+        "snooze_count": 0,
+        "last_nudge_text": "Nalaiku illa, ippo pannanum! Naalaiku kaalaila amma ku call pannanum. Start pannunga!",
+        "last_nudge_note": "Sample task loaded — tap Nudge to hear it live in Tamil.",
+        "last_nudge_provider": "seed",
+        "last_nudge_models": [],
+    },
+    {
+        "seed_id": "demo-hinglish-gym",
+        "text": "Kal shaam 6 baje gym jana hai",
+        "offset_minutes": 180,
+        "reminder_language": "hi",
+        "snooze_count": 1,
+        "last_nudge_text": "Arre yaar, kal nahi, abhi karna hai! Kal shaam 6 baje gym jana hai. Chalo shuru karo!",
+        "last_nudge_note": "Sample task loaded — switch language or tap Nudge.",
+        "last_nudge_provider": "seed",
+        "last_nudge_models": [],
+    },
+    {
+        "seed_id": "demo-telugu-bill",
+        "text": "Aaj raat 9 baje electricity bill bharna hai",
+        "offset_minutes": 360,
+        "reminder_language": "te",
+        "snooze_count": 0,
+        "last_nudge_text": "Arre yaar, kal nahi, abhi karna hai! Aaj raat 9 baje electricity bill bharna hai. Chalo shuru karo!",
+        "last_nudge_note": "Sample task loaded — tap Nudge to translate & speak via Sarvam.",
+        "last_nudge_provider": "seed",
+        "last_nudge_models": [],
+    },
+]
 
-app = FastAPI(title="Kal Karunga", description="Speak tasks and hear reminders in your language.")
+_tasks_lock = threading.Lock()
+_telemetry_lock = threading.Lock()
+_recent_calls: deque[dict[str, Any]] = deque(maxlen=12)
+_telemetry_totals: dict[str, Any] = {
+    "total_calls": 0,
+    "ok_calls": 0,
+    "fallback_calls": 0,
+    "error_calls": 0,
+    "total_latency_ms": 0,
+    "latency_samples": 0,
+    "last_latency_ms": None,
+}
+_last_verify_mono = 0.0
+_last_verify_result: dict[str, Any] | None = None
+
+app = FastAPI(
+    title="Kal Karunga",
+    description="Speak tasks in Tanglish or Hinglish and hear reminders in your Indian language.",
+)
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next) -> Response:
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    return response
+
+
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
@@ -62,8 +164,113 @@ class TaskCreate(BaseModel):
     reminder_language: str | None = Field(default=None)
 
 
+class TaskUpdate(BaseModel):
+    text: str | None = Field(default=None, min_length=1, max_length=300)
+    due_at: str | None = Field(default=None)
+    reminder_language: str | None = Field(default=None)
+
+
 class TimeParseRequest(BaseModel):
     text: str = Field(default="", max_length=500)
+
+
+def reset_telemetry() -> None:
+    """Clear in-memory telemetry (used by automated tests)."""
+    global _last_verify_mono, _last_verify_result
+    with _telemetry_lock:
+        _recent_calls.clear()
+        _telemetry_totals.update(
+            {
+                "total_calls": 0,
+                "ok_calls": 0,
+                "fallback_calls": 0,
+                "error_calls": 0,
+                "total_latency_ms": 0,
+                "latency_samples": 0,
+                "last_latency_ms": None,
+            }
+        )
+        _last_verify_mono = 0.0
+        _last_verify_result = None
+
+
+def record_sarvam_call(
+    stage: str,
+    model: str,
+    language_code: str,
+    status: str,
+    latency_ms: int | None = None,
+    http_status: int | None = None,
+    detail: str = "",
+) -> dict[str, Any]:
+    """Record a sanitized Sarvam API or fallback event (never stores secrets or raw media)."""
+    entry = {
+        "at": datetime.now().isoformat(timespec="seconds"),
+        "stage": stage,
+        "model": model,
+        "language_code": language_code,
+        "status": status,  # "ok" | "fallback" | "error"
+        "http_status": http_status,
+        "latency_ms": latency_ms,
+        "detail": detail[:160],
+    }
+    with _telemetry_lock:
+        _recent_calls.appendleft(entry)
+        _telemetry_totals["total_calls"] += 1
+        if status == "ok":
+            _telemetry_totals["ok_calls"] += 1
+        elif status == "fallback":
+            _telemetry_totals["fallback_calls"] += 1
+        else:
+            _telemetry_totals["error_calls"] += 1
+        if latency_ms is not None and latency_ms >= 0:
+            _telemetry_totals["total_latency_ms"] += latency_ms
+            _telemetry_totals["latency_samples"] += 1
+            _telemetry_totals["last_latency_ms"] = latency_ms
+
+    logger.info(
+        "sarvam_event stage=%s model=%s lang=%s status=%s http=%s latency_ms=%s detail=%r",
+        stage,
+        model,
+        language_code,
+        status,
+        http_status,
+        latency_ms,
+        entry["detail"],
+    )
+    return entry
+
+
+def get_sarvam_status_snapshot() -> dict[str, Any]:
+    configured = get_sarvam_api_key() is not None
+    with _telemetry_lock:
+        samples = _telemetry_totals["latency_samples"]
+        avg_latency = (
+            round(_telemetry_totals["total_latency_ms"] / samples) if samples > 0 else None
+        )
+        metrics = {
+            "total_calls": _telemetry_totals["total_calls"],
+            "ok_calls": _telemetry_totals["ok_calls"],
+            "fallback_calls": _telemetry_totals["fallback_calls"],
+            "error_calls": _telemetry_totals["error_calls"],
+            "last_latency_ms": _telemetry_totals["last_latency_ms"],
+            "avg_latency_ms": avg_latency,
+        }
+        recent = list(_recent_calls)
+    return {
+        "provider": "Sarvam AI",
+        "configured": configured,
+        "mode": "live" if configured else "browser-fallback",
+        "models": SARVAM_MODELS,
+        "metrics": metrics,
+        "last_call": recent[0] if recent else None,
+        "recent_calls": recent,
+        "verify_endpoints": {
+            "health": "/api/health",
+            "status": "/api/sarvam/status",
+            "verify": "POST /api/sarvam/verify",
+        },
+    }
 
 
 def format_due_iso(dt: datetime) -> str:
@@ -100,7 +307,7 @@ def normalize_reminder_language(
 
 
 def enrich_task(task: dict[str, Any]) -> dict[str, Any]:
-    """Ensure older saved tasks include reminder_language and label."""
+    """Ensure older saved tasks include reminder_language, label, and provenance defaults."""
     item = dict(task)
     rem_key = normalize_reminder_language(
         item.get("reminder_language"),
@@ -111,6 +318,13 @@ def enrich_task(task: dict[str, Any]) -> dict[str, Any]:
     item["reminder_language"] = rem_key
     item["reminder_language_label"] = info["label"]
     item["language_code"] = info["code"]
+    item.setdefault("last_nudge_text", "")
+    item.setdefault("last_nudge_note", "")
+    item.setdefault("last_nudge_provider", "")
+    item.setdefault("last_nudge_models", [])
+    item.setdefault("last_nudge_latency_ms", None)
+    item.setdefault("last_nudge_language", "")
+    item.setdefault("last_nudge_at", "")
     return item
 
 
@@ -165,7 +379,8 @@ def load_tasks() -> list[dict[str, Any]]:
     try:
         raw = json.loads(TASKS_FILE.read_text(encoding="utf-8"))
         return raw if isinstance(raw, list) else []
-    except (OSError, json.JSONDecodeError):
+    except (OSError, json.JSONDecodeError) as exc:
+        logger.warning("Failed to read tasks file %s: %s", TASKS_FILE, exc)
         return []
 
 
@@ -205,8 +420,9 @@ async def translate_with_mayura(
     api_key: str,
     text: str,
     target_code: str,
-) -> str | None:
-    """Turn reminder words into the picked language using Sarvam Mayura."""
+) -> tuple[str | None, int]:
+    """Turn reminder words into the picked language using Sarvam Mayura. Returns (text, latency_ms)."""
+    t0 = time.perf_counter()
     try:
         resp = await client.post(
             SARVAM_TRANSLATE_URL,
@@ -222,17 +438,79 @@ async def translate_with_mayura(
                 "mode": "modern-colloquial",
             },
         )
-    except httpx.HTTPError:
-        return None
+    except httpx.HTTPError as exc:
+        latency_ms = int((time.perf_counter() - t0) * 1000)
+        record_sarvam_call(
+            "translate",
+            "mayura:v1",
+            target_code,
+            "error",
+            latency_ms=latency_ms,
+            detail=f"network error: {type(exc).__name__}",
+        )
+        return None, latency_ms
 
+    latency_ms = int((time.perf_counter() - t0) * 1000)
     if resp.status_code >= 400:
-        return None
+        record_sarvam_call(
+            "translate",
+            "mayura:v1",
+            target_code,
+            "error",
+            latency_ms=latency_ms,
+            http_status=resp.status_code,
+            detail=extract_api_error(resp),
+        )
+        return None, latency_ms
 
     try:
         translated = str(resp.json().get("translated_text") or "").strip()
     except ValueError:
-        return None
-    return translated[:500] if translated else None
+        record_sarvam_call(
+            "translate",
+            "mayura:v1",
+            target_code,
+            "error",
+            latency_ms=latency_ms,
+            http_status=resp.status_code,
+            detail="invalid json response",
+        )
+        return None, latency_ms
+
+    if not translated:
+        record_sarvam_call(
+            "translate",
+            "mayura:v1",
+            target_code,
+            "error",
+            latency_ms=latency_ms,
+            http_status=resp.status_code,
+            detail="empty translation",
+        )
+        return None, latency_ms
+
+    record_sarvam_call(
+        "translate",
+        "mayura:v1",
+        target_code,
+        "ok",
+        latency_ms=latency_ms,
+        http_status=resp.status_code,
+        detail=f"{len(translated)} chars",
+    )
+    return translated[:500], latency_ms
+
+
+def _update_task_fields(task_id: str, updates: dict[str, Any]) -> dict[str, Any] | None:
+    with _tasks_lock:
+        tasks = load_tasks()
+        for item in tasks:
+            if item.get("id") == task_id:
+                item.update(updates)
+                item["updated_at"] = datetime.now().isoformat(timespec="seconds")
+                save_tasks(tasks)
+                return enrich_task(item)
+    return None
 
 
 @app.get("/")
@@ -240,15 +518,246 @@ async def index() -> FileResponse:
     return FileResponse(STATIC_INDEX)
 
 
+@app.get("/api/health")
+async def health() -> dict[str, Any]:
+    with _tasks_lock:
+        tasks = load_tasks()
+    active_count = sum(1 for t in tasks if not t.get("done"))
+    return {
+        "status": "ok",
+        "app": "Kal Karunga",
+        "sarvam_configured": get_sarvam_api_key() is not None,
+        "uptime_s": int(time.monotonic() - APP_STARTED_AT),
+        "task_count": len(tasks),
+        "active_count": active_count,
+        "models": [m["model"] for m in SARVAM_MODELS],
+    }
+
+
 @app.get("/api/config")
 async def config() -> dict[str, Any]:
+    status = get_sarvam_status_snapshot()
     return {
-        "sarvam_configured": get_sarvam_api_key() is not None,
+        "sarvam_configured": status["configured"],
+        "mode": status["mode"],
+        "models": status["models"],
         "languages": [
             {"key": key, "label": info["label"], "code": info["code"]}
             for key, info in REMINDER_LANGUAGES.items()
         ],
     }
+
+
+@app.get("/api/sarvam/status")
+async def sarvam_status() -> dict[str, Any]:
+    return get_sarvam_status_snapshot()
+
+
+@app.post("/api/sarvam/verify")
+async def sarvam_verify() -> dict[str, Any]:
+    """Run a lightweight live probe against Sarvam Mayura + Bulbul (cooldown-protected, no secrets)."""
+    global _last_verify_mono, _last_verify_result
+
+    api_key = get_sarvam_api_key()
+    if not api_key:
+        record_sarvam_call(
+            "verify",
+            "speechSynthesis",
+            "hi-IN",
+            "fallback",
+            latency_ms=0,
+            detail="SARVAM_API_KEY not configured",
+        )
+        return {
+            "ok": False,
+            "configured": False,
+            "mode": "browser-fallback",
+            "cached": False,
+            "message": "SARVAM_API_KEY is not set. App is running in honest browser-voice fallback mode.",
+            "checks": [
+                {"stage": "stt", "model": "saaras:v4", "ok": False, "detail": "Needs SARVAM_API_KEY"},
+                {"stage": "translate", "model": "mayura:v1", "ok": False, "detail": "Needs SARVAM_API_KEY"},
+                {"stage": "tts", "model": "bulbul:v3", "ok": False, "detail": "Using browser speechSynthesis"},
+            ],
+            "status": get_sarvam_status_snapshot(),
+        }
+
+    now_mono = time.monotonic()
+    if _last_verify_result is not None and (now_mono - _last_verify_mono) < VERIFY_COOLDOWN_S:
+        cached = dict(_last_verify_result)
+        cached["cached"] = True
+        cached["status"] = get_sarvam_status_snapshot()
+        return cached
+
+    checks: list[dict[str, Any]] = []
+    t_all = time.perf_counter()
+
+    async with httpx.AsyncClient(timeout=20.0) as client:
+        translated, mayura_ms = await translate_with_mayura(
+            client, api_key, "Call amma today. Start now!", "ta-IN"
+        )
+        checks.append(
+            {
+                "stage": "translate",
+                "model": "mayura:v1",
+                "language_code": "ta-IN",
+                "ok": bool(translated),
+                "latency_ms": mayura_ms,
+                "detail": f"Translated ({len(translated)} chars)" if translated else "Translate failed",
+            }
+        )
+
+        tts_text = translated or "Kal nahi, abhi karna hai!"
+        tts_lang = "ta-IN" if translated else "hi-IN"
+        t_tts = time.perf_counter()
+        tts_ok = False
+        tts_detail = ""
+        tts_status: int | None = None
+        wav_bytes = b""
+        try:
+            tts_resp = await client.post(
+                SARVAM_TTS_URL,
+                headers={
+                    "api-subscription-key": api_key,
+                    "Content-Type": "application/json",
+                },
+                json={
+                    "text": tts_text[:200],
+                    "language_code": tts_lang,
+                    "model": "bulbul:v3",
+                    "speaker": "shubh",
+                    "output_audio_codec": "wav",
+                },
+            )
+            tts_ms = int((time.perf_counter() - t_tts) * 1000)
+            tts_status = tts_resp.status_code
+            if tts_resp.status_code < 400:
+                audios = tts_resp.json().get("audios") or []
+                wav_bytes = base64.b64decode(audios[0]) if audios else b""
+                tts_ok = len(wav_bytes) > 44
+                tts_detail = f"WAV {len(wav_bytes)} bytes" if tts_ok else "Empty audio"
+                record_sarvam_call(
+                    "tts",
+                    "bulbul:v3",
+                    tts_lang,
+                    "ok" if tts_ok else "error",
+                    latency_ms=tts_ms,
+                    http_status=tts_status,
+                    detail=tts_detail,
+                )
+            else:
+                tts_detail = extract_api_error(tts_resp)
+                record_sarvam_call(
+                    "tts",
+                    "bulbul:v3",
+                    tts_lang,
+                    "error",
+                    latency_ms=tts_ms,
+                    http_status=tts_status,
+                    detail=tts_detail,
+                )
+        except (httpx.HTTPError, ValueError, TypeError, IndexError) as exc:
+            tts_ms = int((time.perf_counter() - t_tts) * 1000)
+            tts_detail = f"Probe error: {type(exc).__name__}"
+            record_sarvam_call(
+                "tts", "bulbul:v3", tts_lang, "error", latency_ms=tts_ms, detail=tts_detail
+            )
+
+        checks.append(
+            {
+                "stage": "tts",
+                "model": "bulbul:v3",
+                "language_code": tts_lang,
+                "ok": tts_ok,
+                "latency_ms": tts_ms,
+                "detail": tts_detail,
+            }
+        )
+
+        # Round-trip the synthesized WAV back into Saaras STT to verify all 3 APIs live!
+        if wav_bytes:
+            t_stt = time.perf_counter()
+            stt_ok = False
+            stt_detail = ""
+            stt_status: int | None = None
+            try:
+                stt_resp = await client.post(
+                    SARVAM_STT_URL,
+                    headers={"api-subscription-key": api_key},
+                    data={"model": "saaras:v4", "mode": "codemix"},
+                    files={"file": ("probe.wav", wav_bytes, "audio/wav")},
+                )
+                stt_ms = int((time.perf_counter() - t_stt) * 1000)
+                stt_status = stt_resp.status_code
+                if stt_resp.status_code < 400:
+                    transcript = str(stt_resp.json().get("transcript") or "").strip()
+                    stt_ok = bool(transcript)
+                    stt_detail = f"Transcript ({len(transcript)} chars)" if stt_ok else "Empty transcript"
+                    record_sarvam_call(
+                        "stt",
+                        "saaras:v4",
+                        tts_lang,
+                        "ok" if stt_ok else "error",
+                        latency_ms=stt_ms,
+                        http_status=stt_status,
+                        detail=stt_detail,
+                    )
+                else:
+                    stt_detail = extract_api_error(stt_resp)
+                    record_sarvam_call(
+                        "stt",
+                        "saaras:v4",
+                        tts_lang,
+                        "error",
+                        latency_ms=stt_ms,
+                        http_status=stt_status,
+                        detail=stt_detail,
+                    )
+            except (httpx.HTTPError, ValueError) as exc:
+                stt_ms = int((time.perf_counter() - t_stt) * 1000)
+                stt_detail = f"Probe error: {type(exc).__name__}"
+                record_sarvam_call(
+                    "stt", "saaras:v4", tts_lang, "error", latency_ms=stt_ms, detail=stt_detail
+                )
+            checks.append(
+                {
+                    "stage": "stt",
+                    "model": "saaras:v4",
+                    "language_code": tts_lang,
+                    "ok": stt_ok,
+                    "latency_ms": stt_ms,
+                    "detail": stt_detail,
+                }
+            )
+        else:
+            checks.append(
+                {
+                    "stage": "stt",
+                    "model": "saaras:v4",
+                    "ok": False,
+                    "latency_ms": None,
+                    "detail": "Skipped (no TTS audio returned)",
+                }
+            )
+
+    total_ms = int((time.perf_counter() - t_all) * 1000)
+    all_ok = all(c["ok"] for c in checks)
+    result = {
+        "ok": all_ok,
+        "configured": True,
+        "mode": "live",
+        "cached": False,
+        "total_latency_ms": total_ms,
+        "message": (
+            f"All 3 Sarvam APIs verified live in {total_ms} ms."
+            if all_ok
+            else "One or more Sarvam probes failed. See details below."
+        ),
+        "checks": checks,
+    }
+    _last_verify_mono = time.monotonic()
+    _last_verify_result = result
+    return {**result, "status": get_sarvam_status_snapshot()}
 
 
 @app.post("/api/parse-time")
@@ -260,23 +769,38 @@ async def parse_time(body: TimeParseRequest) -> dict[str, Any]:
 async def transcribe(file: UploadFile = File(...)) -> JSONResponse:
     api_key = get_sarvam_api_key()
     if not api_key:
+        record_sarvam_call(
+            "stt",
+            "saaras:v4",
+            "auto",
+            "fallback",
+            latency_ms=0,
+            detail="SARVAM_API_KEY not set",
+        )
         return JSONResponse(
             status_code=503,
             content={
                 "error": (
                     "Add SARVAM_API_KEY inside .env and restart the app to turn on voice features, "
                     "or type your task by hand."
-                )
+                ),
+                "provider": "browser-fallback",
             },
         )
 
-    audio_bytes = await file.read()
+    audio_bytes = await file.read(MAX_AUDIO_BYTES + 1)
+    if len(audio_bytes) > MAX_AUDIO_BYTES:
+        return JSONResponse(
+            status_code=413,
+            content={"error": "That recording is too large (max 10 MB). Try a shorter voice note."},
+        )
     if not audio_bytes:
         return JSONResponse(status_code=400, content={"error": "No sound was recorded."})
 
     raw_content_type = (file.content_type or "audio/webm").split(";", 1)[0].strip()
     filename = file.filename or "recording.webm"
 
+    t0 = time.perf_counter()
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
             resp = await client.post(
@@ -285,21 +809,50 @@ async def transcribe(file: UploadFile = File(...)) -> JSONResponse:
                 data={"model": "saaras:v4", "mode": "codemix"},
                 files={"file": (filename, audio_bytes, raw_content_type or "audio/webm")},
             )
-    except httpx.HTTPError:
+    except httpx.HTTPError as exc:
+        latency_ms = int((time.perf_counter() - t0) * 1000)
+        record_sarvam_call(
+            "stt",
+            "saaras:v4",
+            "auto",
+            "error",
+            latency_ms=latency_ms,
+            detail=f"network error: {type(exc).__name__}",
+        )
         return JSONResponse(
             status_code=502,
             content={"error": "Could not reach Sarvam right now. Try again or type by hand."},
         )
 
+    latency_ms = int((time.perf_counter() - t0) * 1000)
     if resp.status_code >= 400:
+        err_msg = extract_api_error(resp)
+        record_sarvam_call(
+            "stt",
+            "saaras:v4",
+            "auto",
+            "error",
+            latency_ms=latency_ms,
+            http_status=resp.status_code,
+            detail=err_msg,
+        )
         return JSONResponse(
             status_code=502,
-            content={"error": f"Could not hear that clearly: {extract_api_error(resp)}"},
+            content={"error": f"Could not hear that clearly: {err_msg}"},
         )
 
     try:
         payload = resp.json()
     except ValueError:
+        record_sarvam_call(
+            "stt",
+            "saaras:v4",
+            "auto",
+            "error",
+            latency_ms=latency_ms,
+            http_status=resp.status_code,
+            detail="invalid json response",
+        )
         return JSONResponse(
             status_code=502,
             content={"error": "Got an unclear reply from Sarvam. Try again or type by hand."},
@@ -307,6 +860,15 @@ async def transcribe(file: UploadFile = File(...)) -> JSONResponse:
 
     transcript = str(payload.get("transcript") or "").strip()
     if not transcript:
+        record_sarvam_call(
+            "stt",
+            "saaras:v4",
+            "auto",
+            "error",
+            latency_ms=latency_ms,
+            http_status=resp.status_code,
+            detail="empty transcript",
+        )
         return JSONResponse(
             status_code=422,
             content={"error": "No words were heard. Try speaking closer or type by hand."},
@@ -314,10 +876,24 @@ async def transcribe(file: UploadFile = File(...)) -> JSONResponse:
 
     detected_lang = str(payload.get("language_code") or "").strip().lower()
     is_tamil = detected_lang.startswith("ta") or any("\u0b80" <= ch <= "\u0bff" for ch in transcript)
+    out_lang = "ta-IN" if is_tamil else "hi-IN"
+    record_sarvam_call(
+        "stt",
+        "saaras:v4",
+        out_lang,
+        "ok",
+        latency_ms=latency_ms,
+        http_status=resp.status_code,
+        detail=f"{len(transcript)} chars",
+    )
     return JSONResponse(
         content={
             "transcript": transcript,
-            "language_code": "ta-IN" if is_tamil else "hi-IN",
+            "language_code": out_lang,
+            "provider": "Sarvam AI",
+            "model": "saaras:v4",
+            "mode": "codemix",
+            "latency_ms": latency_ms,
         }
     )
 
@@ -326,6 +902,60 @@ async def transcribe(file: UploadFile = File(...)) -> JSONResponse:
 async def list_tasks() -> list[dict[str, Any]]:
     with _tasks_lock:
         return [enrich_task(t) for t in sort_tasks(load_tasks())]
+
+
+@app.post("/api/tasks/seed")
+async def seed_tasks() -> dict[str, Any]:
+    """Load starter demo tasks so first-time judges see value in under 30 seconds (idempotent)."""
+    now = datetime.now().replace(second=0, microsecond=0)
+    now_iso = datetime.now().isoformat(timespec="seconds")
+    added = 0
+    with _tasks_lock:
+        tasks = load_tasks()
+        existing_seeds = {t.get("seed_id") for t in tasks if t.get("seed_id")}
+        for spec in SEED_TASKS:
+            if spec["seed_id"] in existing_seeds:
+                continue
+            rem_key = spec["reminder_language"]
+            info = REMINDER_LANGUAGES[rem_key]
+            due_dt = now + timedelta(minutes=spec["offset_minutes"])
+            tasks.append(
+                {
+                    "id": uuid.uuid4().hex[:10],
+                    "seed_id": spec["seed_id"],
+                    "text": spec["text"],
+                    "due_at": format_due_iso(due_dt),
+                    "reminder_language": rem_key,
+                    "language_code": info["code"],
+                    "done": False,
+                    "snooze_count": spec["snooze_count"],
+                    "last_nudge_text": spec["last_nudge_text"],
+                    "last_nudge_note": spec["last_nudge_note"],
+                    "last_nudge_provider": spec["last_nudge_provider"],
+                    "last_nudge_models": spec["last_nudge_models"],
+                    "last_nudge_latency_ms": None,
+                    "last_nudge_language": info["code"],
+                    "last_nudge_at": "",
+                    "created_at": now_iso,
+                    "updated_at": now_iso,
+                }
+            )
+            added += 1
+        if added > 0:
+            save_tasks(tasks)
+        enriched = [enrich_task(t) for t in sort_tasks(tasks)]
+    return {"added": added, "tasks": enriched}
+
+
+@app.post("/api/tasks/clear-done")
+async def clear_done_tasks() -> dict[str, Any]:
+    with _tasks_lock:
+        tasks = load_tasks()
+        remaining = [t for t in tasks if not t.get("done")]
+        removed = len(tasks) - len(remaining)
+        if removed > 0:
+            save_tasks(remaining)
+    return {"removed": removed, "remaining": len(remaining)}
 
 
 @app.post("/api/tasks", status_code=201)
@@ -351,6 +981,11 @@ async def create_task(body: TaskCreate) -> dict[str, Any]:
         "snooze_count": 0,
         "last_nudge_text": "",
         "last_nudge_note": "",
+        "last_nudge_provider": "",
+        "last_nudge_models": [],
+        "last_nudge_latency_ms": None,
+        "last_nudge_language": "",
+        "last_nudge_at": "",
         "created_at": now_iso,
         "updated_at": now_iso,
     }
@@ -363,17 +998,58 @@ async def create_task(body: TaskCreate) -> dict[str, Any]:
     return enrich_task(task)
 
 
-@app.post("/api/tasks/{task_id}/done")
-async def mark_done(task_id: str) -> dict[str, Any]:
+@app.patch("/api/tasks/{task_id}")
+async def update_task(task_id: str, body: TaskUpdate) -> dict[str, Any]:
+    updates: dict[str, Any] = {}
+    if body.text is not None:
+        cleaned = body.text.strip()
+        if not cleaned:
+            raise HTTPException(status_code=400, detail="Task text cannot be empty.")
+        updates["text"] = cleaned
+    if body.due_at is not None:
+        updates["due_at"] = format_due_iso(parse_due_datetime(body.due_at))
+    if body.reminder_language is not None:
+        rem_key = normalize_reminder_language(body.reminder_language)
+        updates["reminder_language"] = rem_key
+        updates["language_code"] = REMINDER_LANGUAGES[rem_key]["code"]
+
+    updated = _update_task_fields(task_id, updates) if updates else None
+    if not updates:
+        with _tasks_lock:
+            existing = next((t for t in load_tasks() if t.get("id") == task_id), None)
+        if not existing:
+            raise HTTPException(status_code=404, detail="Task not found.")
+        return enrich_task(existing)
+    if not updated:
+        raise HTTPException(status_code=404, detail="Task not found.")
+    return updated
+
+
+@app.delete("/api/tasks/{task_id}")
+async def delete_task(task_id: str) -> dict[str, Any]:
     with _tasks_lock:
         tasks = load_tasks()
-        for task in tasks:
-            if task.get("id") == task_id:
-                task["done"] = True
-                task["updated_at"] = datetime.now().isoformat(timespec="seconds")
-                save_tasks(tasks)
-                return enrich_task(task)
-    raise HTTPException(status_code=404, detail="Task not found.")
+        remaining = [t for t in tasks if t.get("id") != task_id]
+        if len(remaining) == len(tasks):
+            raise HTTPException(status_code=404, detail="Task not found.")
+        save_tasks(remaining)
+    return {"deleted": True, "id": task_id}
+
+
+@app.post("/api/tasks/{task_id}/done")
+async def mark_done(task_id: str) -> dict[str, Any]:
+    updated = _update_task_fields(task_id, {"done": True})
+    if not updated:
+        raise HTTPException(status_code=404, detail="Task not found.")
+    return updated
+
+
+@app.post("/api/tasks/{task_id}/reopen")
+async def reopen_task(task_id: str) -> dict[str, Any]:
+    updated = _update_task_fields(task_id, {"done": False})
+    if not updated:
+        raise HTTPException(status_code=404, detail="Task not found.")
+    return updated
 
 
 @app.post("/api/tasks/{task_id}/snooze")
@@ -410,14 +1086,42 @@ async def nudge_task(task_id: str) -> Response:
     )
     info = REMINDER_LANGUAGES[rem_key]
     fallback_text, fallback_code = build_base_reminder(task)
+    now_iso = datetime.now().isoformat(timespec="seconds")
 
     api_key = get_sarvam_api_key()
     if not api_key:
+        fallback_note = (
+            "Browser fallback: SARVAM_API_KEY is not set, so reminder words were spoken with browser voice."
+        )
+        _update_task_fields(
+            task_id,
+            {
+                "last_nudge_text": fallback_text,
+                "last_nudge_note": fallback_note,
+                "last_nudge_provider": "browser-fallback",
+                "last_nudge_models": ["speechSynthesis"],
+                "last_nudge_latency_ms": 0,
+                "last_nudge_language": fallback_code,
+                "last_nudge_at": now_iso,
+            },
+        )
+        record_sarvam_call(
+            "tts",
+            "speechSynthesis",
+            fallback_code,
+            "fallback",
+            latency_ms=0,
+            detail="SARVAM_API_KEY not set",
+        )
         return JSONResponse(
             status_code=503,
             content={
                 "error": "Add SARVAM_API_KEY inside .env and restart the app to hear reminders.",
                 "nudge_text": fallback_text,
+                "fallback_note": fallback_note,
+                "provider": "browser-fallback",
+                "models": ["speechSynthesis"],
+                "language_code": fallback_code,
             },
         )
 
@@ -425,32 +1129,26 @@ async def nudge_task(task_id: str) -> Response:
     tts_code = fallback_code
     used_mayura = False
     fallback_note = ""
+    mayura_ms = 0
+    models_used: list[str] = []
 
     async with httpx.AsyncClient(timeout=30.0) as client:
         if info["translate"]:
             source_text = build_source_for_mayura(task)
-            translated = await translate_with_mayura(client, api_key, source_text, info["code"])
+            translated, mayura_ms = await translate_with_mayura(
+                client, api_key, source_text, info["code"]
+            )
             if translated:
                 nudge_text = translated
                 tts_code = info["code"]
                 used_mayura = True
+                models_used.append("mayura:v1")
             else:
                 fallback_label = "Tanglish" if fallback_code == "ta-IN" else "Hinglish"
                 fallback_note = (
                     f"Could not change the reminder into {info['label']} right now, "
                     f"so I used {fallback_label} instead."
                 )
-
-        # Save spoken reminder words so the task card always shows them
-        with _tasks_lock:
-            tasks = load_tasks()
-            for item in tasks:
-                if item.get("id") == task_id:
-                    item["last_nudge_text"] = nudge_text
-                    item["last_nudge_note"] = fallback_note
-                    item["updated_at"] = datetime.now().isoformat(timespec="seconds")
-                    save_tasks(tasks)
-                    break
 
         payload = {
             "text": nudge_text[:490],
@@ -460,6 +1158,7 @@ async def nudge_task(task_id: str) -> Response:
             "output_audio_codec": "wav",
         }
 
+        t_tts = time.perf_counter()
         try:
             resp = await client.post(
                 SARVAM_TTS_URL,
@@ -469,23 +1168,76 @@ async def nudge_task(task_id: str) -> Response:
                 },
                 json=payload,
             )
-        except httpx.HTTPError:
+        except httpx.HTTPError as exc:
+            tts_ms = int((time.perf_counter() - t_tts) * 1000)
+            total_ms = mayura_ms + tts_ms
+            record_sarvam_call(
+                "tts",
+                "bulbul:v3",
+                tts_code,
+                "error",
+                latency_ms=tts_ms,
+                detail=f"network error: {type(exc).__name__}",
+            )
+            _update_task_fields(
+                task_id,
+                {
+                    "last_nudge_text": nudge_text,
+                    "last_nudge_note": fallback_note,
+                    "last_nudge_provider": "error",
+                    "last_nudge_models": models_used,
+                    "last_nudge_latency_ms": total_ms,
+                    "last_nudge_language": tts_code,
+                    "last_nudge_at": now_iso,
+                },
+            )
             return JSONResponse(
                 status_code=502,
                 content={
                     "error": "Could not reach Sarvam for the voice reminder.",
                     "nudge_text": nudge_text,
                     "fallback_note": fallback_note,
+                    "provider": "sarvam",
+                    "models": models_used,
+                    "latency_ms": total_ms,
                 },
             )
 
+    tts_ms = int((time.perf_counter() - t_tts) * 1000)
+    total_ms = mayura_ms + tts_ms
+
     if resp.status_code >= 400:
+        err_msg = extract_api_error(resp)
+        record_sarvam_call(
+            "tts",
+            "bulbul:v3",
+            tts_code,
+            "error",
+            latency_ms=tts_ms,
+            http_status=resp.status_code,
+            detail=err_msg,
+        )
+        _update_task_fields(
+            task_id,
+            {
+                "last_nudge_text": nudge_text,
+                "last_nudge_note": fallback_note,
+                "last_nudge_provider": "error",
+                "last_nudge_models": models_used,
+                "last_nudge_latency_ms": total_ms,
+                "last_nudge_language": tts_code,
+                "last_nudge_at": now_iso,
+            },
+        )
         return JSONResponse(
             status_code=502,
             content={
-                "error": f"Could not speak the reminder: {extract_api_error(resp)}",
+                "error": f"Could not speak the reminder: {err_msg}",
                 "nudge_text": nudge_text,
                 "fallback_note": fallback_note,
+                "provider": "sarvam",
+                "models": models_used,
+                "latency_ms": total_ms,
             },
         )
 
@@ -495,6 +1247,15 @@ async def nudge_task(task_id: str) -> Response:
         audio_b64 = audios[0]
         wav_bytes = base64.b64decode(audio_b64)
     except (ValueError, IndexError, KeyError, TypeError):
+        record_sarvam_call(
+            "tts",
+            "bulbul:v3",
+            tts_code,
+            "error",
+            latency_ms=tts_ms,
+            http_status=resp.status_code,
+            detail="invalid audio payload",
+        )
         return JSONResponse(
             status_code=502,
             content={
@@ -504,6 +1265,30 @@ async def nudge_task(task_id: str) -> Response:
             },
         )
 
+    models_used.append("bulbul:v3")
+    record_sarvam_call(
+        "tts",
+        "bulbul:v3",
+        tts_code,
+        "ok",
+        latency_ms=tts_ms,
+        http_status=resp.status_code,
+        detail=f"WAV {len(wav_bytes)} bytes",
+    )
+
+    _update_task_fields(
+        task_id,
+        {
+            "last_nudge_text": nudge_text,
+            "last_nudge_note": fallback_note,
+            "last_nudge_provider": "sarvam",
+            "last_nudge_models": models_used,
+            "last_nudge_latency_ms": total_ms,
+            "last_nudge_language": tts_code,
+            "last_nudge_at": now_iso,
+        },
+    )
+
     return Response(
         content=wav_bytes,
         media_type="audio/wav",
@@ -512,6 +1297,9 @@ async def nudge_task(task_id: str) -> Response:
             "X-Nudge-Language": tts_code,
             "X-Nudge-Translated": "true" if used_mayura else "false",
             "X-Nudge-Fallback": quote(fallback_note, safe=""),
+            "X-Nudge-Provider": "sarvam",
+            "X-Nudge-Models": ",".join(models_used),
+            "X-Nudge-Latency-Ms": str(total_ms),
             "Cache-Control": "no-store",
         },
     )
