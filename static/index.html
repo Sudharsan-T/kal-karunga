@@ -7,20 +7,20 @@
       name="description"
       content="Speak a task in Tanglish or Hinglish and hear your reminder spoken back in Tamil, Hindi, Telugu, or 9 more Indian languages via Sarvam AI."
     />
-    <meta name="theme-color" content="#FFFDF5" />
-    <title>Kal Karunga — Voice Reminder Studio</title>
+    <meta name="theme-color" content="#FAF3E3" />
+    <title>Kal Karunga — Voice Alarm &amp; Reminder Dial</title>
     <link
       rel="icon"
       type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='4' width='56' height='56' rx='16' fill='%23FFE866' stroke='%23111111' stroke-width='4'/%3E%3Cpath d='M32 16a9 9 0 0 0-9 9v9l-4 6a1.5 1.5 0 0 0 1.2 2.3h23.6A1.5 1.5 0 0 0 45 40l-4-6v-9a9 9 0 0 0-9-9Z' fill='%23FF6B4A' stroke='%23111111' stroke-width='3' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='47' r='4' fill='%23111111'/%3E%3C/svg%3E"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='28' fill='%23FF9F1C' stroke='%231B140E' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='16' fill='%23FFFDF9' stroke='%231B140E' stroke-width='3' stroke-dasharray='4 4'/%3E%3Crect x='27' y='20' width='10' height='18' rx='5' fill='%23E04F33' stroke='%231B140E' stroke-width='2.5'/%3E%3Cpath d='M23 33a9 9 0 0 0 18 0M32 42v6' fill='none' stroke='%231B140E' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..600&family=JetBrains+Mono:wght@500;600;700&family=Space+Grotesk:wght@600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=IBM+Plex+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/static/styles.css?v=3" />
+    <link rel="stylesheet" href="/static/styles.css?v=4" />
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to main content</a>
@@ -30,23 +30,19 @@
         <a class="brand" href="#main-content" aria-label="Kal Karunga home">
           <span class="brand-mark" aria-hidden="true">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-              <path
-                d="M12 3.5a5 5 0 0 0-5 5v4.2L5.1 15.6A1 1 0 0 0 6 17.2h12a1 1 0 0 0 .9-1.6L17 12.7V8.5a5 5 0 0 0-5-5Z"
-                fill="#FF6B4A"
-                stroke="#111111"
-                stroke-width="2"
-                stroke-linejoin="round"
-              />
-              <circle cx="12" cy="19.6" r="2" fill="#111111" />
+              <circle cx="12" cy="12" r="9" fill="#FFFDF9" stroke="#1B140E" stroke-width="2" />
+              <rect x="9.5" y="6.5" width="5" height="8" rx="2.5" fill="#E04F33" stroke="#1B140E" stroke-width="1.6" />
+              <path d="M7.5 12.5a4.5 4.5 0 0 0 9 0M12 17v2" stroke="#1B140E" stroke-width="1.8" stroke-linecap="round" />
             </svg>
           </span>
           <span class="brand-stack">
             <span class="brand-name">Kal Karunga</span>
-            <span class="brand-sub">Voice Studio</span>
+            <span class="brand-sub">Voice Alarm Dial</span>
           </span>
         </a>
 
         <nav class="nav-actions" aria-label="Page navigation">
+          <span id="liveClockPill" class="clock-pill" aria-label="Current local time">--:--</span>
           <a
             href="#engineSection"
             id="configPill"
@@ -59,7 +55,7 @@
           </a>
           <a class="nav-link nav-hide-xs" href="#engineSection">Engine</a>
           <a class="nav-link" href="#tasksSection">
-            <span>Tasks</span>
+            <span>Queue</span>
             <span id="navTaskCount" class="nav-count">0</span>
           </a>
         </nav>
@@ -67,124 +63,192 @@
     </header>
 
     <main id="main-content">
-      <!-- Segmented Bordered Journey Stepper -->
-      <nav class="journey-bar stagger-1" aria-label="Studio journey">
-        <a class="journey-step is-active" href="#heroSection" data-journey="hero">
-          <span class="journey-num">1</span>
-          <span class="journey-text">
-            <span class="journey-label">Brief</span>
-            <span class="journey-meta">Hook &amp; voice</span>
-          </span>
-        </a>
-        <a class="journey-step" href="#traceSection" data-journey="trace">
-          <span class="journey-num">2</span>
-          <span class="journey-text">
-            <span class="journey-label">Loop Trace</span>
-            <span class="journey-meta">5-step map</span>
-          </span>
-        </a>
-        <a class="journey-step" href="#workspaceSection" data-journey="workspace">
-          <span class="journey-num">3</span>
-          <span class="journey-text">
-            <span class="journey-label">Reminders</span>
-            <span class="journey-meta">Speak &amp; act</span>
-          </span>
-        </a>
-        <a class="journey-step" href="#engineSection" data-journey="engine">
-          <span class="journey-num">4</span>
-          <span class="journey-text">
-            <span class="journey-label">Engine Proof</span>
-            <span class="journey-meta">Live telemetry</span>
-          </span>
-        </a>
-      </nav>
+      <!-- Ring-First Asymmetric Hero -->
+      <section id="heroSection" class="hero-stage" aria-labelledby="heroHeading">
+        <div class="hero-left">
+          <div class="hero-eyebrow-row">
+            <span class="eyebrow">
+              <span class="eyebrow-dot" aria-hidden="true"></span>
+              <span>Saaras · Mayura · Bulbul</span>
+            </span>
+            <span class="mono-tag is-turmeric">12 INDIAN LANGUAGES</span>
+          </div>
 
-      <!-- Hero Card with Pill Lens Toggles + Integrated Audio/Voice Strip -->
-      <section id="heroSection" class="hero-card stagger-2" aria-labelledby="heroHeading">
-        <div class="hero-top-row">
-          <p class="eyebrow">
-            <span class="eyebrow-dot" aria-hidden="true"></span>
-            <span>Built on Sarvam AI · Saaras · Mayura · Bulbul</span>
+          <h1 id="heroHeading">Say it in Tanglish.<br />Your clock talks back.</h1>
+
+          <p class="hero-hook">
+            Stop ignoring silent English notifications. Speak one natural sentence into the dial — Kal Karunga hears the time word, translates it via Mayura, and speaks a warm voice alarm in your language.
           </p>
 
-          <div class="pill-toggle-group" role="tablist" aria-label="Example language lens">
-            <button
-              type="button"
-              role="tab"
-              class="lens-pill is-active"
-              data-lens="tanglish"
-              aria-selected="true"
-            >
-              Tanglish
-            </button>
-            <button
-              type="button"
-              role="tab"
-              class="lens-pill"
-              data-lens="hinglish"
-              aria-selected="false"
-            >
-              Hinglish
-            </button>
-            <button
-              type="button"
-              role="tab"
-              class="lens-pill"
-              data-lens="demo15"
-              aria-selected="false"
-            >
-              15s Demo
-            </button>
+          <!-- Streak Card (Honest real task data) + Nag Meter Side-by-Side -->
+          <div class="pulse-grid">
+            <article class="streak-card" id="streakCard" aria-live="polite">
+              <div class="streak-top">
+                <span class="mini-label">DONE STREAK</span>
+                <span class="streak-badge" id="streakBadge">LIVE QUEUE</span>
+              </div>
+              <div class="streak-main">
+                <span class="streak-flame" id="streakFlame" aria-hidden="true">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                    <path
+                      d="M12.5 2.5C12.5 7 8 8.5 8 13a4 4 0 0 0 8 0c0-1.9-.7-3.2-1.7-4.4.1 1.6-.6 2.8-1.8 2.9 1.2-2.8.8-6.4 0-9Z"
+                      fill="currentColor"
+                      stroke="#1B140E"
+                      stroke-width="1.8"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </span>
+                <div>
+                  <strong class="streak-value" id="streakValue">0 done</strong>
+                  <p class="streak-note" id="streakNote">Finish your first reminder to light the flame.</p>
+                </div>
+              </div>
+              <div class="streak-meter" aria-hidden="true">
+                <span id="streakBar" class="streak-bar"></span>
+              </div>
+            </article>
+
+            <article class="nag-card" aria-labelledby="nagHeading">
+              <div class="streak-top">
+                <span id="nagHeading" class="mini-label">NAG LEVEL</span>
+                <span class="nag-state-tag" id="nagStateTag">TONE PREVIEW</span>
+              </div>
+              <div class="nag-options" role="radiogroup" aria-label="Nudge intensity level">
+                <button type="button" class="nag-btn" role="radio" data-nag="gentle" aria-checked="false">
+                  <span class="nag-bars" aria-hidden="true"><span></span></span>
+                  <span>Gentle</span>
+                </button>
+                <button type="button" class="nag-btn is-active" role="radio" data-nag="firm" aria-checked="true">
+                  <span class="nag-bars" aria-hidden="true"><span></span><span></span></span>
+                  <span>Firm</span>
+                </button>
+                <button type="button" class="nag-btn" role="radio" data-nag="full" aria-checked="false">
+                  <span class="nag-bars" aria-hidden="true"><span></span><span></span><span></span></span>
+                  <span>Full Nag</span>
+                </button>
+              </div>
+              <p class="nag-preview" id="nagPreview">
+                Firm nudge: clear reminder + urgent ring glow. Visual tone preview (backend Sarvam prompt stays locked).
+              </p>
+            </article>
+          </div>
+
+          <div class="hero-cta-row">
+            <a href="#composerSection" id="jumpComposeCta" class="btn-saffron cta-link">Add a voice reminder</a>
+            <button type="button" id="heroDemoBtn" class="btn-paper">Try 15s demo phrase</button>
           </div>
         </div>
 
-        <h1 id="heroHeading">Say it in Tanglish.<br />Hear it in your language.</h1>
+        <!-- SIGNATURE CENTERPIECE: Live Time-of-Day Voice Reminder Ring with Mic at Center -->
+        <div class="hero-right">
+          <div class="dial-card" aria-label="24-hour voice reminder ring">
+            <div class="dial-head">
+              <span class="mini-label">24H VOICE REMINDER RING</span>
+              <span class="dial-summary" id="dialSummary">0 scheduled · 0 due</span>
+            </div>
 
-        <p id="heroHook" class="hero-hook">
-          Speak one everyday sentence — Kal Karunga parses the due time, translates it with Mayura, and speaks it back aloud with Bulbul so it actually gets done.
-        </p>
-
-        <div class="hero-voice-strip">
-          <button type="button" id="heroSpeakCta" class="voice-strip-btn">
-            <span class="voice-strip-icon" aria-hidden="true">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-                <polygon points="6 4 20 12 6 20 6 4" />
+            <div class="dial-stage" id="dialStage">
+              <svg class="dial-svg" viewBox="0 0 380 380" role="img" aria-label="Circular 24-hour clock ring with tasks plotted by due time">
+                <!-- Outer solid rim -->
+                <circle cx="190" cy="190" r="158" fill="#FAF3E3" stroke="#1B140E" stroke-width="3" />
+                <!-- Daylight / Night arcs -->
+                <path
+                  d="M 190 48 A 142 142 0 0 1 190 332"
+                  fill="none"
+                  stroke="#FFD166"
+                  stroke-width="10"
+                  stroke-linecap="round"
+                  opacity="0.6"
+                />
+                <path
+                  d="M 190 332 A 142 142 0 0 1 190 48"
+                  fill="none"
+                  stroke="#E8D8BE"
+                  stroke-width="10"
+                  stroke-linecap="round"
+                  opacity="0.9"
+                />
+                <!-- Track dashed circle -->
+                <circle
+                  cx="190"
+                  cy="190"
+                  r="142"
+                  fill="none"
+                  stroke="#1B140E"
+                  stroke-width="1.5"
+                  stroke-dasharray="4 6"
+                  opacity="0.45"
+                />
+                <!-- Hour ticks generated by JS -->
+                <g id="dialTicks" aria-hidden="true"></g>
+                <!-- Live current-time hand -->
+                <line
+                  id="dialNowHand"
+                  x1="190"
+                  y1="190"
+                  x2="190"
+                  y2="62"
+                  stroke="#E04F33"
+                  stroke-width="3"
+                  stroke-linecap="round"
+                />
+                <circle id="dialNowDot" cx="190" cy="62" r="5" fill="#E04F33" stroke="#1B140E" stroke-width="1.5" />
+                <!-- Cardinal 24h labels -->
+                <text x="190" y="24" text-anchor="middle" class="dial-cardinal">12 AM</text>
+                <text x="357" y="194" text-anchor="middle" class="dial-cardinal">6 AM</text>
+                <text x="190" y="366" text-anchor="middle" class="dial-cardinal">12 PM</text>
+                <text x="23" y="194" text-anchor="middle" class="dial-cardinal">6 PM</text>
               </svg>
-            </span>
-            <span id="heroSpeakLabel">Try “naalaiku kaalaila amma ku call pannanum”</span>
-          </button>
 
-          <div class="voice-strip-meta">
-            <span class="mono-pill is-yellow">SAARAS → MAYURA → BULBUL</span>
-            <span class="mini-eq" aria-hidden="true">
-              <span></span><span></span><span></span><span></span>
-            </span>
-            <span id="heroStripNote" class="voice-strip-note">12 Indian languages · fallback built-in</span>
+              <!-- Task pins positioned radially by JS from real due_at timestamps -->
+              <div id="dialPins" class="dial-pins" role="group" aria-label="Tasks on the reminder ring"></div>
+
+              <!-- Center Mic Button -->
+              <button
+                type="button"
+                id="ringMicBtn"
+                class="ring-mic-btn"
+                aria-pressed="false"
+                aria-label="Speak a task into Sarvam Saaras"
+              >
+                <span class="mic-ring-pulse" aria-hidden="true"></span>
+                <svg class="mic-svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="9" y="3" width="6" height="11" rx="3" />
+                  <path d="M5 11a7 7 0 0 0 14 0" />
+                  <path d="M12 18v3" />
+                  <path d="M8 21h8" />
+                </svg>
+                <span id="ringMicLabel" class="ring-mic-label">Speak</span>
+              </button>
+            </div>
+
+            <div class="dial-inspector" id="dialInspector" aria-live="polite">
+              <span class="inspector-dot" id="inspectorDot" aria-hidden="true"></span>
+              <span id="dialInspectorText">Tap the center mic to speak, or load samples to see tasks pinned around your day.</span>
+            </div>
+
+            <div class="dial-legend" aria-hidden="true">
+              <span><i class="lg-dot is-upcoming"></i>Scheduled</span>
+              <span><i class="lg-dot is-due"></i>Due now</span>
+              <span><i class="lg-dot is-done"></i>Done</span>
+            </div>
+
+            <div class="pipeline-strip" aria-label="Voice reminder pipeline">
+              <span class="pipe-chip is-saaras">1 · Saaras</span>
+              <span class="pipe-arrow" aria-hidden="true">→</span>
+              <span class="pipe-chip is-time">2 · Time</span>
+              <span class="pipe-arrow" aria-hidden="true">→</span>
+              <span class="pipe-chip is-mayura">3 · Mayura</span>
+              <span class="pipe-arrow" aria-hidden="true">→</span>
+              <span class="pipe-chip is-bulbul">4 · Bulbul</span>
+            </div>
           </div>
         </div>
-
-        <dl class="proof-strip" aria-label="Key capabilities">
-          <div class="proof-item">
-            <dt>Sarvam APIs</dt>
-            <dd>3 live</dd>
-          </div>
-          <div class="proof-item">
-            <dt>Languages</dt>
-            <dd>12</dd>
-          </div>
-          <div class="proof-item">
-            <dt>Input</dt>
-            <dd>1 phrase</dd>
-          </div>
-          <div class="proof-item">
-            <dt>Fallback</dt>
-            <dd>Built-in</dd>
-          </div>
-        </dl>
       </section>
 
       <!-- Config Banner (shown when SARVAM_API_KEY missing) -->
-      <div id="keyBanner" class="banner stagger-2" role="alert" hidden>
+      <div id="keyBanner" class="banner" role="alert" hidden>
         <svg class="banner-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
           <path d="M12 9v4" />
@@ -195,207 +259,24 @@
         </div>
       </div>
 
-      <!-- Signature Interactive Visual Centerpiece: Tomorrow-Loop Ring -->
-      <section id="traceSection" class="trace-card stagger-3" aria-labelledby="traceHeading">
-        <div class="trace-head">
-          <div class="trace-badges">
-            <span class="mono-pill is-ink">◈ TOMORROW LOOP</span>
-            <span id="traceStepBadge" class="mono-pill is-yellow">TRACE · STEP 1/5</span>
-          </div>
-
-          <div class="trace-follow-row">
-            <span class="follow-label">FOLLOW THIS</span>
-            <span id="tracePhraseChip" class="follow-phrase">“naalaiku kaalaila amma ku call pannanum”</span>
-          </div>
-        </div>
-
-        <h2 id="traceHeading" class="trace-title">Trace a spoken task from mic to Done or Snooze</h2>
-        <p class="trace-sub">
-          Click any numbered node on the dashed ring (or use arrow keys) to inspect how Kal Karunga moves one voice note through Saaras, time-word parsing, Mayura, Bulbul, and your Done/Snooze loop.
-        </p>
-
-        <div class="ring-stage" role="region" aria-label="Interactive pipeline loop diagram">
-          <svg class="ring-svg" viewBox="0 0 800 320" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-            <!-- Outer dashed loop ring -->
-            <ellipse
-              cx="400"
-              cy="160"
-              rx="290"
-              ry="114"
-              fill="none"
-              stroke="#111111"
-              stroke-width="2.2"
-              stroke-dasharray="9 9"
-              opacity="0.32"
-            />
-            <!-- Subtle inner guide ring -->
-            <ellipse
-              cx="400"
-              cy="160"
-              rx="212"
-              ry="72"
-              fill="none"
-              stroke="#111111"
-              stroke-width="1.2"
-              stroke-dasharray="4 7"
-              opacity="0.14"
-            />
-            <!-- Directional active progress arc (starts at Node 1, top 12 o'clock, clockwise) -->
-            <path
-              id="ringProgressArc"
-              d="M 400 46 A 290 114 0 1 1 399.9 46"
-              fill="none"
-              stroke="#FF6B4A"
-              stroke-width="4.5"
-              stroke-linecap="round"
-              stroke-dasharray="0 1400"
-            />
-          </svg>
-
-          <!-- Center hub inside ring -->
-          <div class="ring-hub" aria-hidden="true">
-            <span class="hub-eyebrow">VOICE LOOP</span>
-            <strong id="ringHubStage">Saaras v4</strong>
-            <span id="ringHubToken" class="hub-token">Audio In</span>
-          </div>
-
-          <!-- 5 Clickable Numbered Nodes -->
-          <div class="ring-nodes" role="group" aria-label="Pipeline step nodes">
-            <button type="button" class="ring-node node-1 is-active" data-step="0" aria-pressed="true">
-              <span class="node-num">1</span>
-              <span class="node-copy">
-                <span class="node-label">Saaras</span>
-                <span class="node-sub">Speech in</span>
-              </span>
-              <span class="node-token" id="nodeToken0">Tanglish audio</span>
-            </button>
-
-            <button type="button" class="ring-node node-2" data-step="1" aria-pressed="false">
-              <span class="node-num">2</span>
-              <span class="node-copy">
-                <span class="node-label">Time Parse</span>
-                <span class="node-sub">Auto clock</span>
-              </span>
-              <span class="node-token" id="nodeToken1">09:00 AM</span>
-            </button>
-
-            <button type="button" class="ring-node node-3" data-step="2" aria-pressed="false">
-              <span class="node-num">3</span>
-              <span class="node-copy">
-                <span class="node-label">Mayura</span>
-                <span class="node-sub">Translate</span>
-              </span>
-              <span class="node-token" id="nodeToken2">ta-IN script</span>
-            </button>
-
-            <button type="button" class="ring-node node-4" data-step="3" aria-pressed="false">
-              <span class="node-num">4</span>
-              <span class="node-copy">
-                <span class="node-label">Bulbul</span>
-                <span class="node-sub">Voice out</span>
-              </span>
-              <span class="node-token" id="nodeToken3">WAV · 24kHz</span>
-            </button>
-
-            <button type="button" class="ring-node node-5" data-step="4" aria-pressed="false">
-              <span class="node-num">5</span>
-              <span class="node-copy">
-                <span class="node-label">Done / Snooze</span>
-                <span class="node-sub">Tomorrow loop</span>
-              </span>
-              <span class="node-token" id="nodeToken4">Done or +10m</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- Step Caption Inset + Think-Then-Reveal -->
-        <div id="traceCaptionBox" class="trace-caption-box" aria-live="polite">
-          <div class="trace-caption-head">
-            <span id="traceCaptionEyebrow" class="kicker">STEP 1 · SAARAS (SPEECH IN)</span>
-            <span id="traceCaptionModel" class="mono-pill is-coral">saaras:v4</span>
-          </div>
-          <p id="traceCaptionText" class="trace-caption-text">
-            You speak naturally in Tanglish or Hinglish. Saaras listens to the recorded clip and outputs clean text plus the detected Indian language code without forcing English spelling.
-          </p>
-
-          <button type="button" id="traceRevealBtn" class="think-box" aria-expanded="false">
-            <span class="think-left">
-              <span class="think-prompt" id="traceRevealPrompt">What does Saaras hand to the next stage?</span>
-              <span class="think-sub" id="traceRevealHint">Think first, then tap to reveal</span>
-            </span>
-            <span class="think-badge" id="traceRevealBadge">Reveal</span>
-          </button>
-
-          <div id="traceRevealAnswer" class="reveal-answer" hidden></div>
-
-          <div class="trace-nav-row">
-            <button type="button" id="tracePrevBtn" class="btn-outline" disabled>← Back</button>
-            <div class="trace-dots" aria-hidden="true">
-              <span class="trace-dot is-active"></span>
-              <span class="trace-dot"></span>
-              <span class="trace-dot"></span>
-              <span class="trace-dot"></span>
-              <span class="trace-dot"></span>
-            </div>
-            <button type="button" id="traceNextBtn" class="btn-yellow">Next step →</button>
-          </div>
-        </div>
-      </section>
-
-      <!-- Why It Matters + Connected Chips -->
-      <section class="why-card stagger-4" aria-labelledby="whyHeading">
-        <div class="why-copy">
-          <p id="whyHeading" class="kicker">Why it matters in daily life</p>
-          <p class="why-text">
-            Across India, reminders fail when they force people to type formal English forms and tap tiny date pickers — only to show a silent text alert you swipe away. Kal Karunga meets you where your brain already works: speak one code-mixed phrase, hear a warm voice nudge in your home language, and close the loop with one tap of <strong>Done</strong> or <strong>Snooze +10m</strong>.
-          </p>
-        </div>
-        <div class="connected-chips" aria-label="Connected capabilities">
-          <span class="connected-label">CONNECTED FLOW:</span>
-          <a class="connect-chip" href="#composerSection">Code-Mixed STT →</a>
-          <a class="connect-chip" href="#traceSection">Time-Word Parser →</a>
-          <a class="connect-chip" href="#tasksSection">12 Indic Voices →</a>
-          <a class="connect-chip" href="#engineSection">Browser Fallback →</a>
-        </div>
-      </section>
-
-      <!-- Decision-Point Card (preserves .compare-card x2 for E2E) -->
-      <section class="decision-card stagger-4" aria-labelledby="decisionHeading">
-        <div class="decision-head">
+      <!-- Front-and-Center Language Rail: Tanglish, Hinglish + 12 Indian Languages -->
+      <section class="language-rail-card" aria-labelledby="langRailHeading">
+        <div class="lang-rail-head">
           <div>
-            <p class="kicker">Decision point</p>
-            <h2 id="decisionHeading" class="section-title">Two ways to remember tomorrow</h2>
+            <p id="langRailHeading" class="mini-label">LANGUAGE RAIL · PICK YOUR VOICE</p>
+            <h2 class="rail-title">One tap switches both the example phrase and spoken reminder language</h2>
           </div>
-          <span class="mono-pill is-peach">ONE-TAP SHIFT</span>
+          <span class="lang-active-badge" id="activeLangBadge">Hinglish · hi-IN</span>
         </div>
-
-        <div class="compare-strip" aria-label="Before and after comparison">
-          <article class="compare-card is-before">
-            <span class="compare-tag">Without Kal Karunga</span>
-            <p>
-              Open an English reminder app → type a formal task → tap date &amp; time pickers → ignore a silent text alert → push it to tomorrow again.
-            </p>
-          </article>
-          <article class="compare-card is-after">
-            <span class="compare-tag">With Kal Karunga</span>
-            <p>
-              Say <strong>“naalaiku kaalaila amma ku call pannanum”</strong> → <strong>Saaras</strong> transcribes → time auto-sets to 9:00 AM → <strong>Mayura</strong> rewrites in Tamil → <strong>Bulbul</strong> speaks it aloud.
-            </p>
-          </article>
-        </div>
-
-        <div class="decision-actions">
-          <a href="#composerSection" id="jumpComposeCta" class="btn-yellow cta-link">Speak or Add a Task</a>
-          <a href="#engineSection" id="jumpEngineCta" class="btn-outline cta-link">Verify Sarvam Engine</a>
-        </div>
+        <div id="languageRail" class="language-rail" role="group" aria-label="Choose reminder language"></div>
       </section>
 
-      <!-- Main Interactive Workspace: Composer + Tasks -->
+      <!-- Main Workspace: Composer + Tasks Queue -->
       <div id="workspaceSection" class="workspace">
         <section id="composerSection" class="card composer-card" aria-labelledby="composerHeading">
           <div class="card-eyebrow-row">
-            <h2 id="composerHeading" class="kicker">New voice reminder</h2>
-            <span class="chip-meta">1 sentence → scheduled nudge</span>
+            <h2 id="composerHeading" class="mini-label">New voice reminder</h2>
+            <span class="chip-meta">1 phrase → voice alarm</span>
           </div>
 
           <div id="voicePanel" class="voice-panel">
@@ -499,7 +380,7 @@
         <section id="tasksSection" class="tasks-section" aria-labelledby="tasksHeading">
           <div class="tasks-head">
             <div>
-              <p class="kicker">Reminder queue</p>
+              <p class="mini-label">Reminder queue</p>
               <h2 id="tasksHeading" class="section-title">Your tasks</h2>
               <div class="stats-strip" aria-label="Task counts">
                 <span class="stat-pill"><strong id="statActive">0</strong> active</span>
@@ -523,12 +404,8 @@
 
           <div id="taskList" class="task-list" aria-live="polite" aria-busy="true">
             <div class="loading-card" aria-hidden="true">
-              <span class="loading-tape">
-                <span class="tape-reel"></span>
-                <span class="tape-bridge"></span>
-                <span class="tape-reel"></span>
-              </span>
-              <span class="loading-label">Cueing up your voice reminders…</span>
+              <span class="loading-dial"></span>
+              <span class="loading-label">Syncing your voice alarm dial…</span>
             </div>
             <div class="skeleton-card" aria-hidden="true">
               <div class="skeleton-line w-70"></div>
@@ -539,11 +416,37 @@
         </section>
       </div>
 
+      <!-- Why voice reminders work: Before vs After (preserves .compare-card x2 for E2E) -->
+      <section class="compare-panel" aria-labelledby="compareHeading">
+        <div class="compare-panel-head">
+          <div>
+            <p class="mini-label">Why voice alarms stick</p>
+            <h2 id="compareHeading" class="section-title">Silent notification vs spoken home-language nudge</h2>
+          </div>
+          <span class="mono-tag is-sage">REAL-WORLD SHIFT</span>
+        </div>
+
+        <div class="compare-strip" aria-label="Before and after comparison">
+          <article class="compare-card is-before">
+            <span class="compare-tag">Without Kal Karunga</span>
+            <p>
+              Open an English reminder app → type a formal task → tap date &amp; time pickers → ignore a silent text alert → push it to tomorrow again.
+            </p>
+          </article>
+          <article class="compare-card is-after">
+            <span class="compare-tag">With Kal Karunga</span>
+            <p>
+              Say <strong>“naalaiku kaalaila amma ku call pannanum”</strong> → <strong>Saaras</strong> transcribes → time auto-sets to 9:00 AM → <strong>Mayura</strong> rewrites in Tamil → <strong>Bulbul</strong> speaks it aloud.
+            </p>
+          </article>
+        </div>
+      </section>
+
       <!-- Sarvam AI Engine Proof Section -->
       <section id="engineSection" class="card engine-section" aria-labelledby="engineHeading">
         <div class="engine-head">
           <div>
-            <p class="kicker">Sponsor &amp; reliability proof</p>
+            <p class="mini-label">Sponsor &amp; reliability proof</p>
             <h2 id="engineHeading" class="section-title">Sarvam AI Engine Status</h2>
             <p class="engine-lead">
               Live telemetry for every call made by this server (no API keys or audio stored). Use <strong>Verify Pipeline</strong> to probe Mayura, Bulbul, and Saaras end-to-end.
@@ -551,7 +454,7 @@
           </div>
           <div class="engine-actions">
             <span id="engineModeBadge" class="engine-mode-badge">Checking…</span>
-            <button type="button" id="verifyBtn" class="btn-yellow">Verify Pipeline</button>
+            <button type="button" id="verifyBtn" class="btn-saffron">Verify Pipeline</button>
             <button type="button" id="refreshStatusBtn" class="btn-quiet">Refresh</button>
           </div>
         </div>
@@ -589,21 +492,21 @@
 
         <div class="log-wrap">
           <div class="log-head">
-            <span class="kicker">Recent call log</span>
+            <span class="mini-label">Recent call log</span>
             <span class="log-endpoints"><code>/api/health</code> · <code>/api/sarvam/status</code></span>
           </div>
           <div id="callLogList" class="call-log-list">
-            <p class="log-empty">Quiet tape so far — save a task, tap Nudge, or hit Verify Pipeline to record live telemetry.</p>
+            <p class="log-empty">No API calls yet in this server session. Save a task, tap Nudge, or hit Verify Pipeline.</p>
           </div>
         </div>
       </section>
     </main>
 
     <footer class="site-footer">
-      <span><span class="footer-mark">Kal Karunga</span> · Keep this page open so due reminders speak on time.</span>
-      <span class="mono-pill">Saaras v4 · Mayura v1 · Bulbul v3</span>
+      <span><span class="footer-mark">Kal Karunga</span> · Keep this tab open so your voice alarm ring speaks on time.</span>
+      <span class="mono-tag">Saaras v4 · Mayura v1 · Bulbul v3</span>
     </footer>
 
-    <script src="/static/app.js?v=3" defer></script>
+    <script src="/static/app.js?v=4" defer></script>
   </body>
 </html>
