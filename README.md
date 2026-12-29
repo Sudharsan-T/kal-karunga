@@ -2,9 +2,11 @@
 
 **Say it in Tanglish. Hear it in your language.**
 
-- **Live app (Render, Sarvam AI live — `d4a74d3` deployed & verified live 28 Dec 2026):** https://kal-karunga.onrender.com/ *(free hosting wakes on first request — see [JUDGE.md](JUDGE.md))*
-- **Zero-key static backup (earlier standalone UI, GitHub Pages):** https://sudharsan-t.github.io/kal-karunga/
-- **Demo script (v5 Voice Alarm Dial):** [DEMO_SCRIPT.md](DEMO_SCRIPT.md) *(Checkpoint 2 live Sarvam video: https://github.com/Sudharsan-T/kal-karunga/releases/tag/checkpoint-2)*
+1. **Demo video (Checkpoint 2 live Sarvam AI recording):** https://github.com/Sudharsan-T/kal-karunga/releases/tag/checkpoint-2 *(direct [15s clip](https://github.com/Sudharsan-T/kal-karunga/releases/download/checkpoint-2/kal-karunga-checkpoint2-15s.mp4) · [original cut](https://github.com/Sudharsan-T/kal-karunga/releases/download/checkpoint-2/kal-karunga-checkpoint2.mp4) · v5 Voice Alarm Dial script in [DEMO_SCRIPT.md](DEMO_SCRIPT.md))*
+2. **Live app (Render, Sarvam AI live):** https://kal-karunga.onrender.com/ *(verified live on `d4a74d3`, 28 Dec 2026 — see [JUDGE.md](JUDGE.md))*
+3. **Zero-key static backup (earlier standalone UI, GitHub Pages):** https://sudharsan-t.github.io/kal-karunga/
+
+> **Warm-up note:** The live app runs on Render's free tier and sleeps when idle, so the first request takes **~30–60 seconds** to wake up. Wait for the page to finish loading and check that the top-right status pill reads **Sarvam live**.
 
 Students and busy households in India think in code-mixed Tanglish and Hinglish (*"naalaiku kaalaila amma ku call pannanum"*, *"kal shaam 6 baje gym jana hai"*), not English reminder forms. Kal Karunga turns one short voice note into a scheduled **24-hour voice alarm dial** (timezone-consistent via IANA → UTC `Z` storage) with **10 translated Indian languages + Tanglish & Hinglish**, real backend **Nag Levels** (`Gentle` / `Firm` / `Full Nag`), snooze cache invalidation, and a real-data **Done Streak** card.
 
@@ -83,6 +85,18 @@ curl -s -X POST http://127.0.0.1:8000/api/sarvam/verify | jq .
 ```
 
 Or click **Verify Pipeline** in the **Sarvam AI Engine Status** panel in the UI. When `SARVAM_API_KEY` is absent, the app never fakes Sarvam results — it returns `mode: "browser-fallback"`, displays the amber fallback banner, and speaks with browser `speechSynthesis`.
+
+---
+
+## Honest Limits
+
+- **Demo video vintage:** The linked GitHub Release (`checkpoint-2`) shows the earlier Checkpoint 2 live Sarvam flow (mic → Saaras → Mayura/Bulbul); a fresh audible v5 Voice Alarm Dial recording following [DEMO_SCRIPT.md](DEMO_SCRIPT.md) has not yet been uploaded.
+- **Render free tier:** Cold starts take ~30–60 seconds after idle, and `data/tasks.json` is ephemeral (resets on container restart or redeploy).
+- **No user auth / shared queue:** This public demo shares a single `data/tasks.json` store (protected by per-IP rate limits and `MAX_TASKS=200`). Multi-user production use would need auth and a persistent database.
+- **Browser-tab scheduling:** Due-time auto-play fires only while the tab stays open; there are no OS push notifications or background service worker yet.
+- **Static backup (`docs/`):** The GitHub Pages link serves the earlier standalone zero-backend UI (`speechSynthesis` fallback only), not the full FastAPI + Sarvam AI Voice Alarm Dial.
+- **Mocked CI & unpinned deps:** `test_app.py` mocks Sarvam HTTP calls in CI to avoid burning credits (live Sarvam probe results are recorded in [JUDGE.md](JUDGE.md)); `requirements.txt` is unpinned for Python 3.12/3.14 compatibility and does not yet run `pip-audit` in CI.
+- **No fabricated metrics:** Done Streak counts only real saved tasks in the queue — no claimed user counts, retention stats, or accuracy percentages.
 
 ---
 
